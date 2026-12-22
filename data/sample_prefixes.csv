@@ -1,0 +1,8 @@
+# Synthetic prefix table for demonstrations only. Not live routing data.
+# Columns: prefix,target,note  (prefix is decimal digits; the longest matching prefix wins)
+prefix,target,note
+999,ROUTE-ALPHA,default synthetic range
+9995,ROUTE-BRAVO,more specific synthetic range
+99900,ROUTE-CHARLIE,most specific range used by the demo
+9998,ROUTE-DELTA,synthetic test range
+2345,ROUTE-ECHO,E.214-style synthetic range

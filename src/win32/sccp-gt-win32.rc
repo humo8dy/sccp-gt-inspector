@@ -1,0 +1,7 @@
+// sccp-gt-win32.rc
+//
+// Embeds the application manifest (visual styles for the common controls and
+// per-monitor DPI awareness). RT_MANIFEST is resource type 24; resource id 1 is the
+// executable's manifest. Accepted by both rc.exe (MSVC) and windres (MinGW-w64).
+
+1 24 "sccp-gt-win32.manifest"

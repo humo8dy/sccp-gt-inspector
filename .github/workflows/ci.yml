@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux CLI, model, GUI, and sanitizers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Linux CLI
+        run: make --jobs="$(nproc)" all
+
+      - name: Run CLI and portable model tests
+        run: make test model-test
+
+      - name: Build and test optional localhost GUI
+        run: make --jobs="$(nproc)" gui gui-test
+
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer tests
+        run: |
+          make BUILD_DIR=build-sanitize \
+            CXXFLAGS='-std=c++17 -Wall -Wextra -Wpedantic -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined' \
+            test model-test
+
+  windows-mingw:
+    name: Windows x86_64 MinGW-w64 cross-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install cross-compilation toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            cmake ninja-build binutils-mingw-w64-x86-64 \
+            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+
+      - name: Configure Windows Release build
+        run: |
+          cmake -S . -B build-mingw -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSCCP_BUILD_CLI=ON \
+            -DSCCP_BUILD_TESTS=ON \
+            -DSCCP_BUILD_WIN32_GUI=ON
+
+      - name: Compile CLI, tests, and native Win32 GUI
+        run: cmake --build build-mingw --parallel
+
+      - name: Verify both Windows release executables exist
+        run: |
+          test -s build-mingw/sccp-gt-inspector.exe
+          test -s build-mingw/sccp-gt-win32.exe
+          file build-mingw/sccp-gt-inspector.exe build-mingw/sccp-gt-win32.exe
+
+      - name: Verify no MinGW runtime DLL dependency
+        shell: bash
+        run: |
+          for executable in build-mingw/sccp-gt-inspector.exe build-mingw/sccp-gt-win32.exe; do
+            if x86_64-w64-mingw32-objdump -p "$executable" | \
+              grep -Eiq 'DLL Name: lib[^ ]+\.dll'; then
+              echo "Unexpected MinGW runtime DLL dependency in $executable" >&2
+              exit 1
+            fi
+          done

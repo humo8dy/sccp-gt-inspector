@@ -1,0 +1,216 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux-release:
+    name: Package Linux x86_64 CLI and localhost GUI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+
+      - name: Build and verify Linux applications
+        run: |
+          make --jobs="$(nproc)" all gui
+          make test model-test gui-test
+
+      - name: Package Linux release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          stage="sccp-gt-inspector-${version}-linux-x86_64"
+          archive="sccp-gt-inspector-${version}-linux-x86_64.tar.gz"
+
+          mkdir -p "dist/${stage}/data"
+          install -m 0755 build/sccp-gt-inspector "dist/${stage}/sccp-gt-inspector"
+          install -m 0755 build/sccp-gt-gui "dist/${stage}/sccp-gt-gui"
+          install -m 0644 data/sample_gt.txt "dist/${stage}/data/sample_gt.txt"
+          install -m 0644 data/sample_prefixes.csv "dist/${stage}/data/sample_prefixes.csv"
+          install -m 0644 LICENSE "dist/${stage}/LICENSE"
+          install -m 0644 README.md "dist/${stage}/README.md"
+
+          tar -C dist -czf "dist/${archive}" "${stage}"
+          tar -tzf "dist/${archive}"
+          test -s "dist/${archive}"
+
+      - name: Upload Linux package for release publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-package
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-release:
+    name: Package Windows x86_64 CLI and native Win32 GUI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 cross-compilation toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            cmake ninja-build zip binutils-mingw-w64-x86-64 \
+            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+
+      - name: Configure Windows Release build
+        run: |
+          cmake -S . -B build-mingw -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSCCP_BUILD_CLI=ON \
+            -DSCCP_BUILD_TESTS=ON \
+            -DSCCP_BUILD_WIN32_GUI=ON
+
+      - name: Build Windows CLI, tests, and native Win32 GUI
+        run: cmake --build build-mingw --parallel
+
+      - name: Verify Windows binaries and runtime linkage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="build-mingw/sccp-gt-inspector.exe"
+          gui="build-mingw/sccp-gt-win32.exe"
+          test -s "$cli"
+          test -s "$gui"
+          file "$cli" "$gui"
+          for executable in "$cli" "$gui"; do
+            if x86_64-w64-mingw32-objdump -p "$executable" | \
+              grep -Eiq 'DLL Name: lib[^ ]+\.dll'; then
+              echo "Unexpected MinGW runtime DLL dependency in $executable" >&2
+              exit 1
+            fi
+          done
+
+      - name: Package Windows release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          stage="sccp-gt-inspector-${version}-windows-x86_64"
+          archive="sccp-gt-inspector-${version}-windows-x86_64.zip"
+
+          mkdir -p "dist/${stage}/data"
+          install -m 0755 build-mingw/sccp-gt-inspector.exe "dist/${stage}/sccp-gt-inspector.exe"
+          install -m 0755 build-mingw/sccp-gt-win32.exe "dist/${stage}/sccp-gt-win32.exe"
+          install -m 0644 data/sample_gt.txt "dist/${stage}/data/sample_gt.txt"
+          install -m 0644 data/sample_prefixes.csv "dist/${stage}/data/sample_prefixes.csv"
+          install -m 0644 LICENSE "dist/${stage}/LICENSE"
+          install -m 0644 README.md "dist/${stage}/README.md"
+
+          # Store the stage contents at the ZIP root. PowerShell's -DestinationPath
+          # therefore becomes the application directory after extraction.
+          (cd "dist/${stage}" && zip -qr "../${archive}" .)
+          unzip -l "dist/${archive}"
+          test -s "dist/${archive}"
+
+      - name: Upload Windows package for release publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-package
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: Publish GitHub Release and checksums
+    runs-on: ubuntu-latest
+    needs: [linux-release, windows-release]
+    steps:
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-release-package'
+          path: dist
+          merge-multiple: true
+
+      - name: Create SHA-256 manifest
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum \
+            sccp-gt-inspector-*-linux-x86_64.tar.gz \
+            sccp-gt-inspector-*-windows-x86_64.zip \
+            > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Generate structured release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          gh api \
+            "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            --method POST \
+            --field "tag_name=${tag}" \
+            --field "target_commitish=main" \
+            --jq '.body' > generated-release-notes.md
+
+          {
+            printf '# sccp-gt-inspector %s\n\n' "$version"
+            cat <<'NOTES'
+          ## Linux x86_64
+
+          ### CLI
+
+          The Linux archive includes the `sccp-gt-inspector` command-line application, the synthetic GT and prefix fixtures, `LICENSE`, and `README.md`.
+
+          ### Optional localhost GUI
+
+          The same archive includes `sccp-gt-gui`. It is a loopback-only convenience service, not a remote or multi-user server. Mermaid is not bundled; diagrams remain available as source text unless a separately verified local Mermaid bundle is supplied. See `SECURITY.md` in the source repository for the GUI security boundary.
+
+          ## Windows x86_64
+
+          ### CLI
+
+          The Windows archive includes `sccp-gt-inspector.exe` and the synthetic sample fixtures, `LICENSE`, and `README.md`.
+
+          ### Native Win32 GUI
+
+          The archive also includes `sccp-gt-win32.exe`, a native Windows desktop application. Both Windows executables are built with MinGW-w64 and link the MinGW GCC/C++ runtimes statically. Windows system libraries remain operating-system dependencies.
+
+          ## Changes in this release
+
+          The following notes are generated by GitHub from the commits and pull requests associated with this tag.
+          NOTES
+            cat generated-release-notes.md
+            printf '\n## SHA-256 checksums\n\n```text\n'
+            cat dist/SHA256SUMS.txt
+            printf '```\n\n'
+            cat <<'NOTICE'
+          ## Synthetic-data notice
+
+          All included fixtures and examples are synthetic. Do not use, upload, or share live subscriber identifiers, production Global Titles, signalling captures, or operator routing data. The application does not automatically anonymize or redact records or reports.
+
+          NOTICE
+          } > release-notes.md
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/sccp-gt-inspector-${version}-linux-x86_64.tar.gz" \
+            "dist/sccp-gt-inspector-${version}-windows-x86_64.zip" \
+            "dist/SHA256SUMS.txt" \
+            --title "sccp-gt-inspector ${version}" \
+            --notes-file release-notes.md \
+            --verify-tag
