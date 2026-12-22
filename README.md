@@ -8,7 +8,7 @@ GT data from sanitized hexadecimal records. It provides a Linux command-line
 interface, an optional Linux localhost web GUI, and a native Windows Win32 GUI.
 All front ends reuse the same parsing, analysis, routing, and report code.
 
-**Author:** Hussain Mohamed (`humo8dy` / `ZOSAR`)
+**Author:** Hussain Mohamed (`humo8dy`)
 
 > [!WARNING]
 > **Synthetic or sanitized data only.** The fixtures in `data/` are invented
