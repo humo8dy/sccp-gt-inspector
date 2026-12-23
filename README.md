@@ -246,7 +246,7 @@ To write Markdown as the main output, use `--format md --output PATH`. The accep
 The raw framing mode is appropriate when each input line begins directly with the SCCP address:
 
 ```sh
-./build/sccp-gt-inspector --file data/sample_gt.txt --framing raw --format csv
+./build/sccp-gt-inspector --file path/to/raw_sccp_hex.txt --framing raw --format csv
 ```
 
 ### Interactive CLI
@@ -364,7 +364,7 @@ Use synthetic or sanitized inputs only. The application does not redact subscrib
 
 ### Build with MSVC (native Windows)
 
-Requirements: Visual Studio 2022 with the **Desktop development with C++** workload and CMake 3.16 or newer.
+Requirements: Visual Studio 2022 with the **Desktop development with C++** workload and CMake 3.21 or newer (the Visual Studio 17 2022 generator requires CMake 3.21).
 
 ```bat
 cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64
