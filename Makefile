@@ -1,13 +1,13 @@
 # Makefile for sccp-gt-inspector
 #
-#   make            build the CLI into build/sccp-gt-inspector
-#   make test       build and run the unit tests
-#   make demo       run the CLI against the synthetic sample data
-#   make install    install the binary under $(PREFIX)/bin (default /usr/local)
-#   make gui        build the optional localhost GUI (build/sccp-gt-gui); not part of 'all'
-#   make gui-test   build and run the GUI request-layer tests
-#   make model-test build and run the portable GUI model tests
-#   make clean      remove build artifacts
+#   make            build the Linux CLI into build/sccp-gt-inspector
+#   make test       build and run core parser / analysis / export tests
+#   make model-test build and run portable GUI model-layer tests
+#   make gui        build the optional 127.0.0.1 web GUI; not part of 'all'
+#   make gui-test   build and run the web-GUI request-layer tests
+#   make demo       run the CLI against synthetic sample data
+#   make install    install only the CLI under $(PREFIX)/bin (default /usr/local)
+#   make clean      remove the Makefile build/ directory
 
 CXX      ?= g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -O2
