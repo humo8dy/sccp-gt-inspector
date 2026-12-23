@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="logo-title logo-desc">
+  <title id="logo-title">SCCP Global Title Inspector emblem</title>
+  <desc id="logo-desc">A geometric routing emblem with a central SCCP node connected to four signaling nodes, using emerald, teal, and amber accents on an obsidian field.</desc>
+  <defs>
+    <linearGradient id="core-fill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#163A34"/>
+      <stop offset="1" stop-color="#102522"/>
+    </linearGradient>
+    <linearGradient id="route" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#35E0B2"/>
+      <stop offset="1" stop-color="#0F9F91"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD27A"/>
+      <stop offset="1" stop-color="#E89A35"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="84" fill="#0B1114" stroke="#26383B" stroke-width="2"/>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 238 L132 132 L78 190" stroke="url(#route)" stroke-width="12"/>
+    <path d="M256 238 L380 132 L434 190" stroke="url(#route)" stroke-width="12"/>
+    <path d="M256 274 L132 380 L78 322" stroke="url(#route)" stroke-width="12"/>
+    <path d="M256 274 L380 380 L434 322" stroke="url(#route)" stroke-width="12"/>
+    <path d="M132 132 L132 90 M380 132 L380 90 M132 380 L132 422 M380 380 L380 422" stroke="#5B7778" stroke-width="5" opacity=".75"/>
+  </g>
+
+  <g>
+    <circle cx="78" cy="190" r="16" fill="#0B1114" stroke="#36DDB0" stroke-width="8"/>
+    <circle cx="434" cy="190" r="16" fill="#0B1114" stroke="#36DDB0" stroke-width="8"/>
+    <circle cx="78" cy="322" r="16" fill="#0B1114" stroke="#36DDB0" stroke-width="8"/>
+    <circle cx="434" cy="322" r="16" fill="#0B1114" stroke="#36DDB0" stroke-width="8"/>
+    <circle cx="132" cy="90" r="10" fill="url(#amber)"/>
+    <circle cx="380" cy="90" r="10" fill="url(#amber)"/>
+    <circle cx="132" cy="422" r="10" fill="url(#amber)"/>
+    <circle cx="380" cy="422" r="10" fill="url(#amber)"/>
+  </g>
+
+  <polygon points="256,158 340,206 340,302 256,350 172,302 172,206"
+           fill="url(#core-fill)" stroke="#35E0B2" stroke-width="7" stroke-linejoin="round"/>
+  <polygon points="256,190 312,222 312,286 256,318 200,286 200,222"
+           fill="#0B1717" stroke="#1E7668" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="256" cy="254" r="30" fill="#35E0B2"/>
+  <circle cx="256" cy="254" r="12" fill="#0B1114"/>
+  <circle cx="256" cy="254" r="48" fill="none" stroke="#F3B64F" stroke-width="3" stroke-dasharray="5 12" opacity=".95"/>
+
+  <g fill="#F3F7F5" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <text x="256" y="392" font-size="22" font-weight="800" letter-spacing="3">SS7 / SCCP</text>
+    <text x="256" y="424" fill="#9CB6B2" font-size="13" font-weight="700" letter-spacing="3">GLOBAL TITLE AUDIT</text>
+  </g>
+</svg>

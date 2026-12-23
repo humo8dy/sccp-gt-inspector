@@ -16,6 +16,20 @@ and duplicate findings.
 > uses reserved or drama-style number ranges. Do not feed live captures that
 > contain subscriber or operator information into shared reports or repositories.
 
+<p align="center">
+  <a href="docs/SHOWCASE.md"><img src="assets/logo.svg" width="68" height="68" alt="sccp-gt-inspector routing emblem"></a>
+  <a href="docs/SHOWCASE.md"><img src="https://img.shields.io/badge/Visual_Showcase-Explore-0F8B78?style=for-the-badge" alt="Explore the visual showcase"></a>
+</p>
+<p align="center">
+  <a href="docs/SHOWCASE.md"><img src="https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&amp;logo=cplusplus&amp;logoColor=white" alt="C++17"></a>
+  <a href="docs/SHOWCASE.md"><img src="https://img.shields.io/badge/Linux-CLI-FCC624?style=flat-square&amp;logo=linux&amp;logoColor=161616" alt="Linux CLI"></a>
+  <a href="docs/SHOWCASE.md"><img src="https://img.shields.io/badge/Optional-Localhost_GUI-0F8B78?style=flat-square" alt="Optional localhost GUI"></a>
+  <a href="docs/SHOWCASE.md"><img src="https://img.shields.io/badge/Native-Win32_v1.0.1-2676C7?style=flat-square&amp;logo=windows11&amp;logoColor=white" alt="Native Win32 GUI v1.0.1"></a>
+  <a href="docs/SHOWCASE.md"><img src="https://img.shields.io/badge/Synthetic-Fixtures_Only-D68A2E?style=flat-square" alt="Synthetic fixtures only"></a>
+</p>
+
+**[Open the visual showcase →](docs/SHOWCASE.md)**
+
 Target: Linux with GCC, C++17. Built with `g++ -std=c++17 -Wall -Wextra -Wpedantic -O2`
 with zero warnings.
 
