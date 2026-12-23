@@ -15,13 +15,18 @@ namespace {
 
 void print_gui_usage(std::ostream& os) {
     os << "Usage: sccp-gt-gui [--port N] [--mermaid-js PATH]\n\n"
-       << "Serves the sccp-gt-inspector web GUI on 127.0.0.1.\n\n"
-       << "  --port N            TCP port; 0 (the default) picks a free port\n"
-       << "  --mermaid-js PATH   local mermaid.min.js (v10 or later) used to draw diagrams.\n"
-       << "                      Nothing is downloaded; without it the diagram source is shown.\n"
+       << "Serves the optional sccp-gt-inspector browser GUI on 127.0.0.1 only.\n\n"
+       << "Options:\n"
+       << "  --port N            TCP port from 0 to 65535; 0 (default) selects a free port\n"
+       << "  --mermaid-js PATH   local mermaid.min.js bundle (v10 or later) for diagram rendering\n"
        << "  -h, --help          show this help\n\n"
-       << "The GUI listens on 127.0.0.1 only and has no host option. Open the URL it prints\n"
-       << "in a browser on this machine. Use synthetic or sanitized dumps only.\n\n"
+       << "The server always binds to 127.0.0.1; there is no --host option.\n"
+       << "It prints a per-run URL containing a session token in the URL fragment.\n"
+       << "Open that exact URL in a browser on this machine and keep it private.\n"
+       << "The token is sent with analysis requests. If a reload loses the token,\n"
+       << "reopen the URL printed in the server terminal. Press Ctrl-C to stop.\n\n"
+       << "Mermaid is not downloaded or bundled. Without --mermaid-js, diagram source is shown.\n"
+       << "Use synthetic or sanitized dumps only; the GUI does not redact input data.\n\n"
        << "Exit codes: 0 normal stop, 1 setup or runtime error, 2 usage error.\n";
 }
 

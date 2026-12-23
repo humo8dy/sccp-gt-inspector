@@ -170,11 +170,13 @@ bool command_argument(const std::string& line, const std::string& prompt, std::s
 void print_menu(std::ostream& os) {
     os << "\n== sccp-gt-inspector interactive menu ==\n"
        << "  P  load prefix table         G  load GT input file\n"
-       << "  A  set header offset (bytes) M  set MTP3 mode (itu|ansi|off)\n"
-       << "  C  toggle strict mode        S  show statistics\n"
-       << "  L  list decoded records      F  inspect one record by line number\n"
-       << "  D  show duplicate findings   E  export Markdown report\n"
-       << "  H  show this menu            Q  quit\n";
+       << "  A  set header offset (bytes only)\n"
+       << "  M  set legacy MTP3 extraction (itu|ansi|off)\n"
+       << "  C  toggle strict byte-alignment handling\n"
+       << "  S  show statistics           L  list decoded records\n"
+       << "  F  inspect a record by line  D  show duplicate / loop findings\n"
+       << "  E  export Markdown report    H  menu    Q  quit\n"
+       << "  Note: use CLI --offset-nibbles for exact nibble offsets; --framing selects explicit framing modes.\n";
 }
 
 void print_stats(std::ostream& os, const InspectorReport& report) {

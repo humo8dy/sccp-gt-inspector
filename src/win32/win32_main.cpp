@@ -229,8 +229,10 @@ void build_controls(AppState& st) {
                                WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY |
                                    ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_NOHIDESEL,
                                WS_EX_CLIENTEDGE, ID_REPORT);
-    st.status = add_child(st, L"STATIC", L"Paste a hex dump or load a file, then press Analyze.",
-                          SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 0, ID_STATUS);
+    st.status = add_child(
+        st, L"STATIC",
+        L"Choose bytes or exact nibbles; Strict rejects odd nibble offsets. Use synthetic or sanitized data only.",
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 0, ID_STATUS);
 
     if (st.hex_edit != nullptr) {
         SendMessageW(st.hex_edit, EM_SETLIMITTEXT, kEditLimitChars, 0);
@@ -550,7 +552,7 @@ void on_analyze(AppState& st) {
     std::string text = "Analyzed " + std::to_string(stats.total) + " record(s): " + std::to_string(stats.valid) +
                        " valid, " + std::to_string(stats.invalid) + " invalid.";
     if (strict && stats.invalid > 0) {
-        text += " Strict mode is on, so misaligned offsets are reported as invalid.";
+        text += " Strict mode is on; non-byte-aligned nibble offsets are rejected.";
     }
     set_status(st, utf8_to_wide(text));
 }
