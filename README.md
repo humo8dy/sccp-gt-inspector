@@ -92,7 +92,7 @@ ctest --output-on-failure
 cd ..
 ```
 
-The default CMake build creates `sccp-gt-inspector`, `test_runner`, and `test_model`. CTest registers `core_tests` and `model_tests`. The localhost web GUI and its request-layer test are Makefile-only targets (`make gui` and `make gui-test\)); CMake does not create `sccp-gt-gui`.
+The default CMake build creates `sccp-gt-inspector`, `test_runner`, and `test_model`. CTest registers `core_tests` and `model_tests`. The localhost web GUI and its request-layer test are Makefile-only targets (`make gui` and `make gui-test`)); CMake does not create `sccp-gt-gui`.
 
 On a native Windows build, use `ctest -C Release --output-on-failure` after building the Release configuration. Cross-compiled Windows test executables cannot be run directly on Linux; run CTest on Windows or in a suitable Windows execution environment.
 
