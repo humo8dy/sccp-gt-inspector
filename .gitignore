@@ -1,37 +1,17 @@
-# Generated build trees
+# Build outputs
 build/
-build-*/
-cmake-build-*/
-out/
-dist/
-/bin/
-
-# Compiled objects, libraries, executables, and debug products
+bin/
 *.o
-*.obj
 *.a
-*.lib
-*.dll
-*.so
-*.dylib
-*.exe
+*.d
 *.out
-*.pdb
-*.ilk
-*.idb
+*.exe
 
-# Release archives and patch/diff files never belong in the source repository
+# Archives produced when packaging
 *.zip
-*.tar
 *.tar.gz
-*.tgz
-*.7z
-*.rar
-*.patch
-*.diff
 
-# Logs, editor state, and IDE metadata
-*.log
+# Editor and IDE temporary files
 *.swp
 *~
 .vscode/
@@ -39,7 +19,11 @@ dist/
 .cache/
 compile_commands.json
 
-# Operating-system metadata
+# OS metadata
 .DS_Store
 Thumbs.db
-Desktop.ini
+
+# CMake and Windows builds
+build-*/
+cmake-build-*/
+out/

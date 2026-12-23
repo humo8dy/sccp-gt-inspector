@@ -323,7 +323,7 @@ int run_interactive(const CliOptions& opts) {
                 session.options.offset.offset_nibbles = bytes * 2;
                 session.options.offset.nibble_unit = false;
                 rebuild(session);
-                std::cout << "resolved offset: " << session.report.resolved_offset_bytes << " byte(s)\n";
+                std::cout << "resolved offset: " << session.report.resolved_offset_nibbles << " nibble(s)\n";
                 if (!session.report.offset_note.empty()) {
                     std::cout << "note: " << session.report.offset_note << "\n";
                 }
@@ -445,6 +445,10 @@ int main(int argc, char** argv) {
     gti::CliOptions opts;
     std::string err;
     const gti::CliStatus status = gti::parse_cli(argc, argv, &opts, &err);
+    if (status == gti::CliStatus::Version) {
+        std::cout << gti::kToolName << " " << gti::kToolVersion << "\n";
+        return 0;
+    }
     if (status == gti::CliStatus::Help) {
         gti::print_usage(std::cout);
         return 0;

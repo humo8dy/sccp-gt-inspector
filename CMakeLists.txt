@@ -13,7 +13,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(sccp-gt-inspector LANGUAGES CXX)
+project(sccp-gt-inspector VERSION 1.0.1 LANGUAGES CXX)
 
 if(WIN32)
   enable_language(RC)
@@ -50,12 +50,6 @@ if(SCCP_BUILD_CLI)
   add_executable(sccp-gt-inspector src/main.cpp)
   target_link_libraries(sccp-gt-inspector PRIVATE sccp_core)
   sccp_enable_warnings(sccp-gt-inspector)
-
-  if(MINGW)
-    # The CLI is part of the Windows Release archive too. Link the MinGW
-    # runtimes statically so a clean Windows installation needs no extra DLLs.
-    target_link_options(sccp-gt-inspector PRIVATE -static -static-libgcc -static-libstdc++)
-  endif()
 endif()
 
 if(SCCP_BUILD_TESTS)

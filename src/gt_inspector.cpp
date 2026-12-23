@@ -1,10 +1,10 @@
 // gt_inspector.cpp
 //
-// Parsing layer of the GT inspector: hex handling, header offsets, MTP3 routing
-// labels, BCD decoding, SCCP/GT address parsing, input readers and routing table
-// lookups.
+// Parsing layer of the GT inspector (version 1.0.1).
 //
-// Address layout assumed for each record (after the optional skipped header):
+// Framing is applied to the hex string in nibbles before any byte conversion, so an
+// offset skips exactly the nibbles requested and the SCCP address always starts on a
+// whole-octet boundary. The SCCP address layout after the framing is:
 //   Address Indicator (1 octet)
 //   Point Code (2 octets, little-endian)      only if AI bit 0 (PC indicator) is set
 //   SSN (1 octet)                              only if AI bit 1 (SSN indicator) is set
@@ -13,8 +13,8 @@
 //     GTI 2: Translation Type
 //     GTI 3: Translation Type, NP/ES octet (high nibble NP, low nibble ES)
 //     GTI 4: Translation Type, NP/ES octet, NAI octet
-//   Address digits: BCD, first digit in the low nibble, filler 0xF in the final
-//   high nibble when the digit count is odd.
+//   Address digits: BCD, first digit in the low nibble. A single filler nibble F may
+//   end an odd digit count; trailing 0xFF octets are padding and are not decoded.
 
 #include "gt_inspector.hpp"
 
@@ -96,6 +96,25 @@ const char* parity_name(bool odd) {
     return odd ? "odd" : "even";
 }
 
+// "N byte(s)" for whole octets, "N nibble(s)" otherwise.
+std::string span_text(std::size_t nibbles) {
+    if (nibbles % 2 == 0) {
+        return std::to_string(nibbles / 2) + " byte(s)";
+    }
+    return std::to_string(nibbles) + " nibble(s)";
+}
+
+const char* framing_label(FramingMode mode) {
+    switch (mode) {
+        case FramingMode::Legacy: return "legacy";
+        case FramingMode::Raw: return "raw";
+        case FramingMode::Mtp3Itu: return "mtp3-itu";
+        case FramingMode::Mtp3Ansi: return "mtp3-ansi";
+        case FramingMode::Auto: return "auto";
+    }
+    return "legacy";
+}
+
 // RFC 4180 style CSV line split with quote and doubled-quote handling.
 // Returns false when a quoted field is left open.
 bool split_csv_line(const std::string& line, std::vector<std::string>* fields) {
@@ -131,10 +150,217 @@ bool split_csv_line(const std::string& line, std::vector<std::string>* fields) {
     return true;
 }
 
+// Decodes the SCCP address at the start of `sccp`. GT-level problems go to rec->issues;
+// the caller has already applied the framing.
+void decode_sccp_address(const std::vector<std::uint8_t>& sccp, GtRecord* rec) {
+    const std::size_t len = sccp.size();
+    if (len == 0) {
+        rec->issues.push_back("no SCCP address octets after the framing");
+        return;
+    }
+
+    std::size_t pos = 0;
+    const std::uint8_t ai = sccp[pos++];
+    rec->address_indicator = ai;
+    rec->ai_parsed = true;
+    rec->has_point_code = (ai & 0x01) != 0;
+    rec->has_ssn = (ai & 0x02) != 0;
+    rec->gti = static_cast<std::uint8_t>((ai >> 2) & 0x0F);
+    rec->routed_on_ssn = (ai & 0x40) != 0;
+    if ((ai & 0x80) != 0) {
+        rec->warnings.push_back("national-use bit set in Address Indicator");
+    }
+
+    if (rec->has_point_code) {
+        if (len - pos < 2) {
+            rec->issues.push_back("truncated SCCP address: point code needs 2 octets");
+            return;
+        }
+        rec->point_code = static_cast<std::uint16_t>(sccp[pos] | (sccp[pos + 1] << 8));
+        pos += 2;
+    }
+    if (rec->has_ssn) {
+        if (len - pos < 1) {
+            rec->issues.push_back("truncated SCCP address: SSN octet missing");
+            return;
+        }
+        rec->ssn = sccp[pos++];
+    }
+
+    switch (rec->gti) {
+        case 1: rec->format = GtFormat::Format1; break;
+        case 2: rec->format = GtFormat::Format2; break;
+        case 3: rec->format = GtFormat::Format3; break;
+        case 4: rec->format = GtFormat::Format4; break;
+        default:
+            rec->issues.push_back("unsupported GTI " + std::to_string(rec->gti) +
+                                  " (no global title or reserved value)");
+            return;
+    }
+
+    const bool has_tt = format_has_tt(rec->format);
+    const bool has_np_es = format_has_np_es(rec->format);
+    const bool has_nai = format_has_nai(rec->format);
+    const std::size_t header_octets = (has_tt ? 1u : 0u) + (has_np_es ? 1u : 0u) + (has_nai ? 1u : 0u);
+    if (len - pos < header_octets) {
+        rec->issues.push_back("truncated GT header: format " + std::string(format_name(rec->format)) +
+                              " needs " + std::to_string(header_octets) + " octet(s), " +
+                              std::to_string(len - pos) + " available");
+        return;
+    }
+    if (has_tt) {
+        rec->translation_type = sccp[pos++];
+    }
+    if (has_np_es) {
+        const std::uint8_t octet = sccp[pos++];
+        rec->numbering_plan = static_cast<std::uint8_t>(octet >> 4);
+        rec->encoding_scheme = static_cast<std::uint8_t>(octet & 0x0F);
+    }
+    if (has_nai) {
+        const std::uint8_t octet = sccp[pos++];
+        rec->odd_flag = (octet & 0x80) != 0;
+        // Nature of address occupies bits 7..1 of the octet, so the value is shifted down by one.
+        rec->nature_of_address = static_cast<std::uint8_t>((octet & 0x7F) >> 1);
+    }
+    rec->gt_header_parsed = true;
+
+    if (pos >= len) {
+        rec->issues.push_back("no address digits follow the GT header");
+        return;
+    }
+
+    BcdDecode bcd;
+    std::string bcd_err;
+    if (!decode_bcd_digits_detailed(sccp.data() + pos, len - pos, &bcd, &bcd_err)) {
+        rec->issues.push_back(bcd_err);
+        return;
+    }
+    rec->digits = bcd.digits;
+    rec->digits_odd = (rec->digits.size() % 2) == 1;
+    rec->padding_octets = bcd.padding_octets;
+    if (bcd.padding_octets > 0) {
+        rec->warnings.push_back(std::to_string(bcd.padding_octets) +
+                                " trailing 0xFF padding octet(s) ignored");
+    }
+
+    const bool actual_odd = rec->digits_odd;
+    if (has_nai && rec->odd_flag != actual_odd) {
+        rec->issues.push_back(std::string("NAI odd/even indicator says ") + parity_name(rec->odd_flag) +
+                              " but " + std::to_string(rec->digits.size()) + " digit(s) were decoded");
+    }
+    if (has_np_es) {
+        if (rec->encoding_scheme == 1 || rec->encoding_scheme == 2) {
+            const bool es_odd = (rec->encoding_scheme == 1);
+            if (es_odd != actual_odd) {
+                rec->issues.push_back(std::string("encoding scheme says ") + parity_name(es_odd) + " but " +
+                                      std::to_string(rec->digits.size()) + " digit(s) were decoded");
+            }
+        } else {
+            rec->warnings.push_back("encoding scheme " + std::to_string(rec->encoding_scheme) +
+                                    " is not BCD odd/even; parity not checked");
+        }
+    }
+    if (rec->digits.size() > kMaxGtDigits) {
+        rec->issues.push_back("digit count " + std::to_string(rec->digits.size()) +
+                              " exceeds the 15-digit E.164 maximum (filler nibble excluded)");
+    }
+    if (std::any_of(rec->digits.begin(), rec->digits.end(), [](char c) { return c < '0' || c > '9'; })) {
+        rec->warnings.push_back("non-decimal symbols present in digits (A-E map to *, #, a, b, c)");
+    }
+}
+
+// Applies one concrete framing to the normalized hex string and decodes the SCCP address
+// that follows it. Framing problems go to framing_issues; framing notes are informational.
+// Sets rec->valid at the end.
+void apply_framing(const std::string& hex, std::size_t skip, FramingMode mode,
+                   const HeaderOffsetConfig& cfg, GtRecord* rec) {
+    const std::size_t total = hex.size();
+    Mtp3Variant variant = cfg.mtp3_variant;
+    if (mode == FramingMode::Mtp3Itu) {
+        variant = Mtp3Variant::Itu;
+    } else if (mode == FramingMode::Mtp3Ansi) {
+        variant = Mtp3Variant::Ansi;
+    }
+    const std::size_t label_bytes = (variant == Mtp3Variant::Ansi) ? kAnsiLabelBytes : kItuLabelBytes;
+
+    rec->framing_used = framing_label(mode);
+    rec->skipped_header_hex = hex.substr(0, std::min(skip, total));
+    rec->mtp3 = Mtp3Context{};
+
+    if (skip > total) {
+        rec->framing_issues.push_back("header offset of " + span_text(skip) +
+                                      " exceeds record length of " + span_text(total));
+        rec->valid = false;
+        return;
+    }
+
+    std::size_t start = skip;
+    if (mode == FramingMode::Legacy) {
+        if (cfg.extract_mtp3) {
+            if (skip >= 2 * label_bytes) {
+                std::vector<std::uint8_t> label;
+                std::string err;
+                if (hex_to_bytes(hex.substr(0, 2 * label_bytes), &label, &err)) {
+                    extract_mtp3_label(label.data(), label.size(), variant, &rec->mtp3);
+                }
+            } else if (skip == 0) {
+                rec->framing_notes.push_back("no MTP3 routing label: header offset is 0, so the record is read as a raw SCCP address");
+            } else {
+                rec->framing_notes.push_back("no MTP3 routing label: the skipped header is " + span_text(skip) +
+                                             ", shorter than the " + std::to_string(label_bytes) + "-byte " +
+                                             variant_name(variant) + " label");
+            }
+        }
+    } else if (mode == FramingMode::Mtp3Itu || mode == FramingMode::Mtp3Ansi) {
+        const std::size_t label_nibbles = 2 * label_bytes;
+        if (total - skip < label_nibbles) {
+            rec->framing_issues.push_back("record too short for the " + std::to_string(label_bytes) + "-byte " +
+                                          variant_name(variant) + " MTP3 routing label after the header offset (" +
+                                          span_text(total - skip) + " present)");
+            rec->valid = false;
+            return;
+        }
+        std::vector<std::uint8_t> label;
+        std::string err;
+        if (!hex_to_bytes(hex.substr(skip, label_nibbles), &label, &err)) {
+            rec->framing_issues.push_back("cannot read the MTP3 routing label: " + err);
+            rec->valid = false;
+            return;
+        }
+        extract_mtp3_label(label.data(), label.size(), variant, &rec->mtp3);
+        start = skip + label_nibbles;
+    }
+
+    if (start >= total) {
+        rec->framing_issues.push_back("the framing leaves no bytes for the SCCP address (" +
+                                      span_text(start) + " consumed of " + span_text(total) + ")");
+        rec->valid = false;
+        return;
+    }
+
+    const std::string rest = hex.substr(start);
+    if (rest.size() % 2 != 0) {
+        rec->framing_issues.push_back("odd number of nibbles (" + std::to_string(rest.size()) +
+                                      ") after the framing: the SCCP address is not whole octets; check the header offset");
+        rec->valid = false;
+        return;
+    }
+    std::vector<std::uint8_t> sccp;
+    std::string err;
+    if (!hex_to_bytes(rest, &sccp, &err)) {
+        rec->framing_issues.push_back(err);
+        rec->valid = false;
+        return;
+    }
+
+    decode_sccp_address(sccp, rec);
+    rec->valid = rec->issues.empty() && rec->framing_issues.empty();
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// Small public utilities
+// Small public utilities and names
 // ---------------------------------------------------------------------------
 
 std::string trim_text(const std::string& text) {
@@ -174,6 +400,30 @@ bool format_has_np_es(GtFormat fmt) {
 
 bool format_has_nai(GtFormat fmt) {
     return fmt == GtFormat::Format1 || fmt == GtFormat::Format4;
+}
+
+const char* framing_name(FramingMode mode) {
+    return framing_label(mode);
+}
+
+bool parse_framing_name(const std::string& text, FramingMode* out) {
+    if (out == nullptr) {
+        return false;
+    }
+    if (text == "legacy") {
+        *out = FramingMode::Legacy;
+    } else if (text == "raw" || text == "raw-sccp-addr") {
+        *out = FramingMode::Raw;
+    } else if (text == "mtp3-itu" || text == "mtp3-itu-sccp") {
+        *out = FramingMode::Mtp3Itu;
+    } else if (text == "mtp3-ansi" || text == "mtp3-ansi-sccp") {
+        *out = FramingMode::Mtp3Ansi;
+    } else if (text == "auto") {
+        *out = FramingMode::Auto;
+    } else {
+        return false;
+    }
+    return true;
 }
 
 bool is_hex_digit(char c) {
@@ -258,30 +508,29 @@ std::string bytes_to_hex(const std::uint8_t* data, std::size_t len) {
 // Header offset and MTP3 routing label
 // ---------------------------------------------------------------------------
 
-bool resolve_header_offset(const HeaderOffsetConfig& cfg, std::size_t* out_bytes,
+bool resolve_header_offset(const HeaderOffsetConfig& cfg, std::size_t* out_nibbles,
                            std::string* out_note, std::string* err_msg) {
-    if (out_bytes == nullptr) {
+    if (out_nibbles == nullptr) {
         set_err(err_msg, "internal error: null offset output");
         return false;
     }
-    const std::size_t nibbles = cfg.offset_nibbles;
     if (out_note != nullptr) {
         out_note->clear();
     }
+    const std::size_t nibbles = cfg.offset_nibbles;
     if (nibbles % 2 != 0) {
         if (cfg.strict) {
             set_err(err_msg, "nibble offset " + std::to_string(nibbles) +
                                  " is not byte aligned (rejected in strict mode)");
             return false;
         }
-        *out_bytes = nibbles / 2;
         if (out_note != nullptr) {
-            *out_note = "nibble offset " + std::to_string(nibbles) + " is not byte aligned; truncated to " +
-                        std::to_string(*out_bytes) + " whole byte(s)";
+            *out_note = "nibble offset " + std::to_string(nibbles) +
+                        " is not byte aligned: exactly " + std::to_string(nibbles) +
+                        " nibble(s) are skipped and the SCCP address starts mid-octet in the dump";
         }
-        return true;
     }
-    *out_bytes = nibbles / 2;
+    *out_nibbles = nibbles;
     return true;
 }
 
@@ -316,7 +565,7 @@ bool extract_mtp3_label(const std::uint8_t* data, std::size_t len, Mtp3Variant v
     }
     out_ctx->valid = true;
     out_ctx->inferred = true;
-    out_ctx->note = "inferred from header offset; SIO and full MSU framing not parsed";
+    out_ctx->note = "inferred from the framing bytes; SIO and full MSU framing not parsed";
     return true;
 }
 
@@ -324,33 +573,65 @@ bool extract_mtp3_label(const std::uint8_t* data, std::size_t len, Mtp3Variant v
 // BCD decoding
 // ---------------------------------------------------------------------------
 
+bool decode_bcd_digits_detailed(const std::uint8_t* data, std::size_t len, BcdDecode* out,
+                                std::string* err_msg) {
+    if (out == nullptr) {
+        set_err(err_msg, "internal error: null digit output");
+        return false;
+    }
+    *out = BcdDecode{};
+    if (data == nullptr || len == 0) {
+        set_err(err_msg, "no BCD address octets to decode");
+        return false;
+    }
+
+    std::size_t end = len;
+    while (end > 0 && data[end - 1] == 0xFF) {
+        --end;
+        ++out->padding_octets;
+    }
+    if (end == 0) {
+        set_err(err_msg, "only 0xFF padding follows the GT header; there are no address digits");
+        return false;
+    }
+
+    std::vector<std::uint8_t> nibbles;
+    nibbles.reserve(end * 2);
+    for (std::size_t i = 0; i < end; ++i) {
+        nibbles.push_back(static_cast<std::uint8_t>(data[i] & 0x0F));         // first digit: low nibble
+        nibbles.push_back(static_cast<std::uint8_t>((data[i] >> 4) & 0x0F));  // second digit: high nibble
+    }
+    if (nibbles.back() == 0x0F) {
+        nibbles.pop_back();                 // the single allowed filler closes an odd digit count
+        out->filler_terminated = true;
+    }
+    if (nibbles.empty()) {
+        set_err(err_msg, "no address digits remain after the filler nibble");
+        return false;
+    }
+    for (std::size_t i = 0; i < nibbles.size(); ++i) {
+        if (nibbles[i] == 0x0F) {
+            set_err(err_msg, "unexpected filler nibble (F) at digit " + std::to_string(i + 1) + " of " +
+                                 std::to_string(nibbles.size()) +
+                                 "; the address digits are probably mis-framed (check the header offset or framing mode)");
+            return false;
+        }
+        out->digits.push_back(bcd_symbol(nibbles[i]));
+    }
+    return true;
+}
+
 bool decode_bcd_digits(const std::uint8_t* data, std::size_t len, std::string* out_digits,
                        std::string* err_msg) {
     if (out_digits == nullptr) {
         set_err(err_msg, "internal error: null digit buffer");
         return false;
     }
-    out_digits->clear();
-    if (data == nullptr || len == 0) {
-        set_err(err_msg, "no BCD address octets to decode");
+    BcdDecode decoded;
+    if (!decode_bcd_digits_detailed(data, len, &decoded, err_msg)) {
         return false;
     }
-    std::vector<std::uint8_t> nibbles;
-    nibbles.reserve(len * 2);
-    for (std::size_t i = 0; i < len; ++i) {
-        nibbles.push_back(static_cast<std::uint8_t>(data[i] & 0x0F));         // first digit: low nibble
-        nibbles.push_back(static_cast<std::uint8_t>((data[i] >> 4) & 0x0F));  // second digit: high nibble
-    }
-    if (nibbles.back() == 0x0F) {
-        nibbles.pop_back();  // trailing filler marks an odd digit count
-    }
-    for (std::size_t i = 0; i < nibbles.size(); ++i) {
-        if (nibbles[i] == 0x0F) {
-            set_err(err_msg, "filler nibble found before the final address digit");
-            return false;
-        }
-        out_digits->push_back(bcd_symbol(nibbles[i]));
-    }
+    *out_digits = decoded.digits;
     return true;
 }
 
@@ -367,153 +648,64 @@ bool parse_gt_hex(const std::string& raw_hex, const HeaderOffsetConfig* offset_c
     static const HeaderOffsetConfig kDefaultCfg{};
     const HeaderOffsetConfig& cfg = (offset_cfg != nullptr) ? *offset_cfg : kDefaultCfg;
 
-    GtRecord& rec = *out_record;
-    rec = GtRecord{};
-    rec.raw_hex = trim_text(raw_hex);
+    GtRecord& out = *out_record;
+    out = GtRecord{};
+    out.raw_hex = trim_text(raw_hex);
 
-    auto fail = [&rec, err_msg](const std::string& msg) -> bool {
-        rec.valid = false;
-        rec.issues.push_back(msg);
+    std::string hex;
+    std::string msg;
+    if (!normalize_hex(raw_hex, &hex, &msg)) {
+        out.issues.push_back(msg);
+        out.valid = false;
         set_err(err_msg, msg);
         return false;
-    };
-
-    std::string msg;
-    std::string hex;
-    if (!normalize_hex(raw_hex, &hex, &msg)) {
-        return fail(msg);
     }
-    rec.raw_hex = hex;
+    out.raw_hex = hex;
 
-    std::size_t offset_bytes = 0;
+    std::size_t skip = 0;
     std::string offset_note;
-    if (!resolve_header_offset(cfg, &offset_bytes, &offset_note, &msg)) {
-        return fail(msg);
+    if (!resolve_header_offset(cfg, &skip, &offset_note, &msg)) {
+        out.framing_issues.push_back(msg);
+        out.valid = false;
+        set_err(err_msg, msg);
+        return false;
     }
+    out.header_offset_nibbles = skip;
+    out.header_offset_bytes = skip / 2;
     if (!offset_note.empty()) {
-        rec.warnings.push_back(offset_note);
+        out.framing_notes.push_back(offset_note);
     }
 
-    std::vector<std::uint8_t> bytes;
-    if (!hex_to_bytes(hex, &bytes, &msg)) {
-        return fail(msg);
-    }
-    if (bytes.size() < offset_bytes) {
-        return fail("header offset of " + std::to_string(offset_bytes) + " byte(s) exceeds record length of " +
-                    std::to_string(bytes.size()) + " byte(s)");
-    }
-    if (bytes.size() == offset_bytes) {
-        return fail("header offset of " + std::to_string(offset_bytes) + " byte(s) leaves no bytes for the GT header");
-    }
-
-    rec.header_offset_bytes = offset_bytes;
-    rec.skipped_header_hex = bytes_to_hex(bytes.data(), offset_bytes);
-    if (cfg.extract_mtp3) {
-        if (!extract_mtp3_label(bytes.data(), offset_bytes, cfg.mtp3_variant, &rec.mtp3)) {
-            rec.warnings.push_back("MTP3 routing label not extracted: " + rec.mtp3.note);
-        }
-    }
-
-    const std::uint8_t* sccp = bytes.data() + offset_bytes;
-    const std::size_t sccp_len = bytes.size() - offset_bytes;
-    std::size_t pos = 0;
-
-    const std::uint8_t ai = sccp[pos++];
-    rec.address_indicator = ai;
-    rec.ai_parsed = true;
-    rec.has_point_code = (ai & 0x01) != 0;
-    rec.has_ssn = (ai & 0x02) != 0;
-    rec.gti = static_cast<std::uint8_t>((ai >> 2) & 0x0F);
-    rec.routed_on_ssn = (ai & 0x40) != 0;
-    if ((ai & 0x80) != 0) {
-        rec.warnings.push_back("national-use bit set in Address Indicator");
-    }
-
-    if (rec.has_point_code) {
-        if (sccp_len - pos < 2) {
-            return fail("truncated SCCP address: point code needs 2 octets");
-        }
-        rec.point_code = static_cast<std::uint16_t>(sccp[pos] | (sccp[pos + 1] << 8));
-        pos += 2;
-    }
-    if (rec.has_ssn) {
-        if (sccp_len - pos < 1) {
-            return fail("truncated SCCP address: SSN octet missing");
-        }
-        rec.ssn = sccp[pos++];
-    }
-
-    switch (rec.gti) {
-        case 1: rec.format = GtFormat::Format1; break;
-        case 2: rec.format = GtFormat::Format2; break;
-        case 3: rec.format = GtFormat::Format3; break;
-        case 4: rec.format = GtFormat::Format4; break;
-        default:
-            return fail("unsupported GTI " + std::to_string(rec.gti) + " (no global title or reserved value)");
-    }
-
-    const bool has_tt = format_has_tt(rec.format);
-    const bool has_np_es = format_has_np_es(rec.format);
-    const bool has_nai = format_has_nai(rec.format);
-    const std::size_t header_octets = (has_tt ? 1u : 0u) + (has_np_es ? 1u : 0u) + (has_nai ? 1u : 0u);
-    if (sccp_len - pos < header_octets) {
-        return fail("truncated GT header: format " + std::string(format_name(rec.format)) + " needs " +
-                    std::to_string(header_octets) + " octet(s), " + std::to_string(sccp_len - pos) + " available");
-    }
-    if (has_tt) {
-        rec.translation_type = sccp[pos++];
-    }
-    if (has_np_es) {
-        const std::uint8_t octet = sccp[pos++];
-        rec.numbering_plan = static_cast<std::uint8_t>(octet >> 4);
-        rec.encoding_scheme = static_cast<std::uint8_t>(octet & 0x0F);
-    }
-    if (has_nai) {
-        const std::uint8_t octet = sccp[pos++];
-        rec.odd_flag = (octet & 0x80) != 0;
-        // Nature of address occupies bits 7..1 of the octet, so the value is shifted down by one.
-        rec.nature_of_address = static_cast<std::uint8_t>((octet & 0x7F) >> 1);
-    }
-    rec.gt_header_parsed = true;
-
-    const std::size_t digit_octets = sccp_len - pos;
-    if (digit_octets == 0) {
-        return fail("no address digits follow the GT header");
-    }
-    std::string digits;
-    if (!decode_bcd_digits(sccp + pos, digit_octets, &digits, &msg)) {
-        return fail(msg);
-    }
-    rec.digits = digits;
-    rec.digits_odd = (digits.size() % 2) == 1;
-
-    const bool actual_odd = rec.digits_odd;
-    if (has_nai && rec.odd_flag != actual_odd) {
-        rec.issues.push_back(std::string("NAI odd/even indicator says ") + parity_name(rec.odd_flag) +
-                             " but " + std::to_string(digits.size()) + " digit(s) were decoded");
-    }
-    if (has_np_es) {
-        if (rec.encoding_scheme == 1 || rec.encoding_scheme == 2) {
-            const bool es_odd = (rec.encoding_scheme == 1);
-            if (es_odd != actual_odd) {
-                rec.issues.push_back(std::string("encoding scheme says ") + parity_name(es_odd) + " but " +
-                                     std::to_string(digits.size()) + " digit(s) were decoded");
-            }
+    GtRecord chosen;
+    if (cfg.framing == FramingMode::Auto) {
+        GtRecord raw_attempt = out;
+        apply_framing(hex, skip, FramingMode::Raw, cfg, &raw_attempt);
+        if (raw_attempt.valid) {
+            chosen = raw_attempt;
+            chosen.framing_used = "raw (auto)";
         } else {
-            rec.warnings.push_back("encoding scheme " + std::to_string(rec.encoding_scheme) +
-                                   " is not BCD odd/even; parity not checked");
+            GtRecord itu_attempt = out;
+            apply_framing(hex, skip, FramingMode::Mtp3Itu, cfg, &itu_attempt);
+            if (itu_attempt.valid) {
+                chosen = itu_attempt;
+                chosen.framing_used = "mtp3-itu (auto)";
+                chosen.framing_notes.push_back("auto: the raw interpretation does not decode, but an ITU MTP3 routing label followed by an SCCP address does");
+            } else {
+                chosen = raw_attempt;
+                chosen.framing_used = "raw (auto)";
+                chosen.framing_notes.push_back("auto: neither raw nor ITU MTP3 framing decodes; showing the raw interpretation");
+            }
         }
-    }
-    if (digits.size() > kMaxGtDigits) {
-        rec.issues.push_back("digit count " + std::to_string(digits.size()) + " exceeds the 15-digit maximum");
-    }
-    if (std::any_of(digits.begin(), digits.end(), [](char c) { return c < '0' || c > '9'; })) {
-        rec.warnings.push_back("non-decimal symbols present in digits (A-E map to *, #, a, b, c)");
+    } else {
+        chosen = out;
+        apply_framing(hex, skip, cfg.framing, cfg, &chosen);
     }
 
-    rec.valid = rec.issues.empty();
-    if (!rec.valid) {
-        set_err(err_msg, join_strings(rec.issues, "; "));
+    out = chosen;
+    if (!out.valid) {
+        std::vector<std::string> reasons = out.framing_issues;
+        reasons.insert(reasons.end(), out.issues.begin(), out.issues.end());
+        set_err(err_msg, join_strings(reasons, "; "));
         return false;
     }
     return true;
@@ -562,6 +754,8 @@ bool read_gt_file(const std::string& path, std::vector<GtInputLine>* out_lines, 
     return read_gt_stream(file, out_lines, err_msg);
 }
 
+// Accepts prefix,target[,note]. A leading '+' on the prefix is ignored (E.164 style).
+// The only header row allowed is one whose first field is the word "prefix" (any case).
 bool parse_prefix_csv(std::istream& in, std::vector<PrefixRule>* out_rules, std::string* err_msg) {
     if (out_rules == nullptr) {
         set_err(err_msg, "internal error: null rule buffer");
@@ -584,16 +778,25 @@ bool parse_prefix_csv(std::istream& in, std::vector<PrefixRule>* out_rules, std:
             set_err(err_msg, where + "unterminated quoted field");
             return false;
         }
-        const std::string& prefix = fields[0];
-        if (!all_decimal_digits(prefix)) {
-            if (first_row) {
-                first_row = false;  // optional header row such as "prefix,target,note"
-                continue;
-            }
-            set_err(err_msg, where + "prefix must contain only decimal digits");
-            return false;
+
+        std::string prefix = fields[0];
+        std::string lowered = prefix;
+        for (char& c : lowered) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (first_row && lowered == "prefix") {
+            first_row = false;
+            continue;
         }
         first_row = false;
+
+        if (!prefix.empty() && prefix[0] == '+') {
+            prefix.erase(0, 1);
+        }
+        if (!all_decimal_digits(prefix)) {
+            set_err(err_msg, where + "prefix '" + fields[0] + "' must contain only decimal digits (a leading '+' is allowed)");
+            return false;
+        }
         if (prefix.size() > kMaxGtDigits) {
             set_err(err_msg, where + "prefix longer than 15 digits");
             return false;

@@ -1,6 +1,19 @@
 // gt_analysis.cpp
 //
-// Analysis layer: statistics, duplicate and loop detection, and report assembly.
+// Analysis layer (version 1.0.1).
+//
+// Duplicate rule, used by every duplicate figure in the report:
+//   * only valid records are compared
+//   * records are grouped by decoded GT digits (filler nibble excluded)
+//   * a group of one is Unique
+//   * in a group of two or more, the first record is First and every later record is Repeat
+//
+// Statistics follow from the same groups:
+//   valid            == unique_digits + duplicates
+//   duplicate_rows   == duplicates + duplicate_groups
+//   Duplicates filter rows == duplicate_rows (First + Repeat)
+// Route-level findings (OPC/DPC pairs and ping-pong) are a detail layer. Each of their
+// records is a duplicate row, but the findings do not define the duplicate count.
 
 #include "gt_inspector.hpp"
 
@@ -11,6 +24,46 @@
 #include <vector>
 
 namespace gti {
+
+const char* dup_status_name(DupStatus status) {
+    switch (status) {
+        case DupStatus::NotApplicable: return "n/a";
+        case DupStatus::Unique: return "unique";
+        case DupStatus::First: return "first";
+        case DupStatus::Repeat: return "repeat";
+    }
+    return "n/a";
+}
+
+void assign_duplicate_status(std::vector<GtRecord>* records) {
+    if (records == nullptr) {
+        return;
+    }
+    std::map<std::string, std::size_t> totals;
+    for (GtRecord& rec : *records) {
+        rec.dup_status = DupStatus::NotApplicable;
+        if (rec.valid && !rec.digits.empty()) {
+            ++totals[rec.digits];
+        }
+    }
+
+    std::map<std::string, std::size_t> seen;
+    for (GtRecord& rec : *records) {
+        if (!rec.valid || rec.digits.empty()) {
+            continue;
+        }
+        const std::size_t total = totals[rec.digits];
+        if (total < 2) {
+            rec.dup_status = DupStatus::Unique;
+        } else if (seen[rec.digits] == 0) {
+            rec.dup_status = DupStatus::First;
+            seen[rec.digits] = 1;
+        } else {
+            rec.dup_status = DupStatus::Repeat;
+            ++seen[rec.digits];
+        }
+    }
+}
 
 InspectorStats compute_stats(const std::vector<GtRecord>& records) {
     InspectorStats stats;
@@ -49,6 +102,8 @@ InspectorStats compute_stats(const std::vector<GtRecord>& records) {
     stats.unique_digits = digit_counts.size();
     for (const auto& entry : digit_counts) {
         if (entry.second > 1) {
+            ++stats.duplicate_groups;
+            stats.duplicate_rows += entry.second;
             stats.duplicates += entry.second - 1;
         }
     }
@@ -77,7 +132,7 @@ std::vector<DuplicateFinding> detect_duplicates(const std::vector<GtRecord>& rec
         const std::string& digits = group.first;
         const RouteMap& routes = group.second;
 
-        // Repeated GT and route pair.
+        // Repeated GT on the same OPC/DPC pair.
         for (const auto& route : routes) {
             if (route.second.size() < 2) {
                 continue;
@@ -139,8 +194,10 @@ InspectorReport build_report(const std::vector<GtInputLine>& lines, const Header
     report.offset_cfg = cfg;
 
     std::string offset_err;
-    if (!resolve_header_offset(cfg, &report.resolved_offset_bytes, &report.offset_note, &offset_err)) {
-        report.resolved_offset_bytes = 0;
+    if (resolve_header_offset(cfg, &report.resolved_offset_nibbles, &report.offset_note, &offset_err)) {
+        // resolved_offset_nibbles and offset_note are set by the call above.
+    } else {
+        report.resolved_offset_nibbles = 0;
         report.offset_note = offset_err;
     }
 
@@ -163,6 +220,7 @@ InspectorReport build_report(const std::vector<GtInputLine>& lines, const Header
         report.records.push_back(std::move(rec));
     }
 
+    assign_duplicate_status(&report.records);
     report.findings = detect_duplicates(report.records);
     report.stats = compute_stats(report.records);
     return report;

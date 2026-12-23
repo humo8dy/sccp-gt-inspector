@@ -170,7 +170,7 @@ void test_strict_mode_turns_misaligned_offsets_into_invalid_records() {
     request.offset = cfg;
     const AnalysisResult lenient = run_analysis(request);
     EXPECT_TRUE(lenient.ok);
-    EXPECT_TRUE(lenient.report.stats.invalid == 0);
+    EXPECT_TRUE(lenient.report.stats.invalid == 1);   // v1.0.1: 7 nibbles leave an odd remainder
 }
 
 void test_filters_select_the_expected_records() {
@@ -193,20 +193,22 @@ void test_filters_select_the_expected_records() {
 void test_record_columns() {
     const AnalysisResult result = run_analysis(sample_request(four_byte_itu()));
     const std::vector<std::string> titles = record_column_titles();
-    EXPECT_TRUE(titles.size() == 11);
+    EXPECT_TRUE(titles.size() == 12);
     EXPECT_TRUE(titles.front() == "Line" && titles.back() == "Issues");
 
     const std::vector<std::string> first = record_columns(result, 0);
     EXPECT_TRUE(first.size() == titles.size());
     EXPECT_TRUE(first[0] == "12" && first[1] == "yes" && first[2] == "F4");
     EXPECT_TRUE(first[3] == "999001122334" && first[4] == "1025" && first[5] == "2050" && first[6] == "5");
-    EXPECT_TRUE(first[7] == "99900" && first[8] == "ROUTE-CHARLIE" && first[9] == "yes" && first[10] == "-");
+    EXPECT_TRUE(first[7] == "first" && first[8] == "99900" && first[9] == "ROUTE-CHARLIE");
+    EXPECT_TRUE(first[10] == "legacy" && first[11] == "-");
 
     // Line 19 is the odd-length hex record: invalid, unmatched, no routing label.
     const std::vector<std::string> invalid = record_columns(result, 7);
     EXPECT_TRUE(invalid[0] == "19" && invalid[1] == "no");
-    EXPECT_TRUE(invalid[3] == "-" && invalid[7] == "-" && invalid[8] == "-");
-    EXPECT_TRUE(invalid[10].find("odd number of hex digits") != std::string::npos);
+    EXPECT_TRUE(invalid[3] == "-" && invalid[8] == "-" && invalid[9] == "-");
+    EXPECT_TRUE(invalid[10].find("odd number of nibbles") != std::string::npos);
+    EXPECT_TRUE(invalid[11] == "-");
 
     // Out-of-range access returns no cells instead of reading past the end.
     EXPECT_TRUE(record_columns(result, 999).empty());
@@ -220,7 +222,8 @@ void test_kpi_summary() {
     EXPECT_TRUE(text.find("Valid: 9\n") != std::string::npos);
     EXPECT_TRUE(text.find("Invalid: 4\n") != std::string::npos);
     EXPECT_TRUE(text.find("Unique GT digit strings: 7\n") != std::string::npos);
-    EXPECT_TRUE(text.find("Duplicate hits: 2\n") != std::string::npos);
+    EXPECT_TRUE(text.find("Duplicate hits (repeats): 2\n") != std::string::npos);
+    EXPECT_TRUE(text.find("Rows in duplicate groups: 3\n") != std::string::npos);
     EXPECT_TRUE(text.find("Digit length mean: 10.78\n") != std::string::npos);
     EXPECT_TRUE(text.find("Digit length min: 8\n") != std::string::npos);
     EXPECT_TRUE(text.find("Digit length max: 12\n") != std::string::npos);

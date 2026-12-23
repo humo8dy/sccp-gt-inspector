@@ -32,7 +32,7 @@ struct CliOptions {
     bool no_color = false;
 };
 
-enum class CliStatus { Ok, Help, UsageError };
+enum class CliStatus { Ok, Help, UsageError, Version };
 
 // Parses argv into *out. On UsageError, *err_msg describes the problem.
 CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::string* err_msg);

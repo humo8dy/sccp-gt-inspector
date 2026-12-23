@@ -149,6 +149,24 @@ std::string record_notes(const GtRecord& rec) {
     return join_strings(parts, "; ");
 }
 
+// Framing text: framing issues first (they make the record invalid), then notes.
+std::string framing_detail(const GtRecord& rec) {
+    std::vector<std::string> parts = rec.framing_issues;
+    for (const std::string& note : rec.framing_notes) {
+        parts.push_back("note: " + note);
+    }
+    return join_strings(parts, "; ");
+}
+
+// Framing column for the terminal table: the framing used, then its details.
+std::string framing_text(const GtRecord& rec) {
+    const std::string detail = framing_detail(rec);
+    if (rec.framing_used.empty()) {
+        return detail;
+    }
+    return detail.empty() ? rec.framing_used : rec.framing_used + ": " + detail;
+}
+
 std::string record_lines_text(const InspectorReport& report, const std::vector<std::size_t>& indices) {
     std::vector<std::string> lines;
     for (std::size_t index : indices) {
@@ -530,16 +548,19 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
 
     std::ostringstream os;
     os << "# SCCP Global Title Inspector Report\n\n";
-    os << "Deterministic output: stable ordering, no timestamps. Input must be synthetic or sanitized.\n\n";
+    os << "Tool: " << kToolName << " v" << kToolVersion
+       << ". Deterministic output: stable ordering, no timestamps. Input must be synthetic or sanitized.\n\n";
 
     os << "## 1. Metadata and Offset Summary\n\n";
     os << "| Field | Value |\n| --- | --- |\n";
     os << "| Input | " << md_cell(report->input_label) << " |\n";
     os << "| Prefix table | " << md_cell(report->prefix_label) << " |\n";
+    os << "| Framing mode | " << framing_name(cfg.framing) << " |\n";
     os << "| Requested offset | " << requested << (cfg.nibble_unit ? " nibble(s)" : " byte(s)") << " |\n";
-    os << "| Resolved offset | " << report->resolved_offset_bytes << " byte(s) |\n";
+    os << "| Resolved offset | " << report->resolved_offset_nibbles << " nibble(s) |\n";
     os << "| Offset note | " << md_cell(report->offset_note) << " |\n";
-    os << "| MTP3 extraction | " << (cfg.extract_mtp3 ? "enabled" : "disabled") << " |\n";
+    os << "| Legacy MTP3 extraction | "
+       << ((cfg.framing == FramingMode::Legacy && cfg.extract_mtp3) ? "enabled" : "disabled") << " |\n";
     os << "| MTP3 variant | " << variant_name(cfg.mtp3_variant) << " |\n";
     os << "| MTP3 scope | inferred/partial: SIO and full MSU framing are not parsed |\n";
     os << "| Strict mode | " << (cfg.strict ? "on" : "off") << " |\n";
@@ -553,10 +574,14 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
     os << "| Matched | " << s.matched << " |\n";
     os << "| Unmatched | " << s.unmatched << " |\n";
     os << "| Unique GT digit strings | " << s.unique_digits << " |\n";
-    os << "| Duplicate GT hits | " << s.duplicates << " |\n";
+    os << "| Duplicate hits (repeats) | " << s.duplicates << " |\n";
+    os << "| Duplicate groups | " << s.duplicate_groups << " |\n";
+    os << "| Rows in duplicate groups | " << s.duplicate_rows << " |\n";
     os << "| Digit length mean | " << fmt_double(s.mean_digit_len) << " |\n";
     os << "| Digit length min | " << s.min_digit_len << " |\n";
     os << "| Digit length max | " << s.max_digit_len << " |\n\n";
+    os << "Duplicate rule: valid records are grouped by decoded GT digits. Unique + Duplicate hits = Valid. "
+          "In the Dup column the first record of a repeated group is first and each later record is repeat.\n\n";
 
     os << "## 3. Mermaid Visualization\n\n";
     if (mo.style == MermaidStyle::Flow || mo.style == MermaidStyle::Both) {
@@ -564,8 +589,7 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
         if (!render_mermaid_diagram(report, &mo, &flow)) {
             return false;
         }
-        os << "### Routing and matching flow\n\n```mermaid\n" << flow << "```\n\n"
-           << truncation_note(flow, "routing flow");
+        os << "### Routing and matching flow\n\n```mermaid\n" << flow << "```\n\n" << truncation_note(flow, "routing flow");
     }
     if (mo.style == MermaidStyle::Sequence || mo.style == MermaidStyle::Both) {
         std::string sequence;
@@ -576,9 +600,9 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
            << truncation_note(sequence, "sequence diagram");
     }
 
-    os << "## 4. Findings\n\n";
+    os << "## 4. Findings (route-level detail)\n\n";
     if (report->findings.empty()) {
-        os << "No duplicate or loop findings.\n\n";
+        os << "No OPC/DPC duplicate or loop findings.\n\n";
     } else {
         os << "| # | GT digits | Kind | Route pair | Occurrences | Record lines | Detail |\n";
         os << "| --- | --- | --- | --- | --- | --- | --- |\n";
@@ -596,15 +620,17 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
     if (report->records.empty()) {
         os << "_No GT records were supplied._\n\n";
     } else {
-        os << "| Line | Valid | Format | GTI | AI | TT | NP | ES | NAI | Digits | OPC | DPC | SLS | "
-              "Offset (B) | Prefix | Target | Issues |\n";
+        os << "| Line | Valid | Dup | Framing | Framing notes | Format | GTI | AI | TT | NP | ES | NAI | Digits | "
+              "OPC | DPC | SLS | Offset (nibbles) | Prefix | Target | Issues |\n";
         os << "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | "
-              "--- | --- | --- | --- |\n";
+              "--- | --- | --- | --- | --- | --- | --- |\n";
         for (const GtRecord& r : report->records) {
             static const char kHex[] = "0123456789ABCDEF";
             const std::string ai_hex = std::string("0x") +
                                        kHex[(r.address_indicator >> 4) & 0x0F] + kHex[r.address_indicator & 0x0F];
-            os << "| " << r.line_no << " | " << yes_no(r.valid) << " | " << format_name(r.format) << " | "
+            os << "| " << r.line_no << " | " << yes_no(r.valid) << " | " << dup_status_name(r.dup_status) << " | "
+               << md_cell(r.framing_used) << " | " << md_cell(framing_detail(r)) << " | "
+               << format_name(r.format) << " | "
                << (r.ai_parsed ? std::to_string(static_cast<unsigned>(r.gti)) : std::string("-")) << " | "
                << (r.ai_parsed ? ai_hex : std::string("-")) << " | "
                << (shows_tt(r) ? std::to_string(r.translation_type) : std::string("-")) << " | "
@@ -615,10 +641,11 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
                << (r.mtp3.valid ? std::to_string(r.mtp3.opc) : std::string("-")) << " | "
                << (r.mtp3.valid ? std::to_string(r.mtp3.dpc) : std::string("-")) << " | "
                << (r.mtp3.valid ? std::to_string(static_cast<unsigned>(r.mtp3.sls)) : std::string("-")) << " | "
-               << r.header_offset_bytes << " | " << md_cell(r.matched_prefix) << " | "
+               << r.header_offset_nibbles << " | " << md_cell(r.matched_prefix) << " | "
                << md_cell(r.route_target) << " | " << md_cell(record_notes(r)) << " |\n";
         }
-        os << "\nMTP3 columns are inferred from the header offset (partial framing).\n\n";
+        os << "\nMTP3 columns are inferred from the framing bytes (partial framing). "
+              "Framing notes describe how a line was framed; Issues are SCCP/GT validation problems and warnings.\n\n";
     }
 
     *out_md = os.str();
@@ -633,8 +660,8 @@ bool render_table(const InspectorReport* report, bool color, std::string* out) {
     if (report == nullptr || out == nullptr) {
         return false;
     }
-    const std::vector<std::string> headers = {"Line", "Valid", "Format", "Digits", "OPC",
-                                              "DPC", "SLS", "Prefix", "Target", "Issues"};
+    const std::vector<std::string> headers = {"Line", "Valid", "Format", "Digits", "OPC", "DPC", "SLS",
+                                              "Dup", "Prefix", "Target", "Framing", "Issues"};
     std::vector<std::vector<std::string>> rows;
     rows.reserve(report->records.size());
     for (const GtRecord& r : report->records) {
@@ -646,8 +673,11 @@ bool render_table(const InspectorReport* report, bool color, std::string* out) {
         row.push_back(r.mtp3.valid ? std::to_string(r.mtp3.opc) : std::string("-"));
         row.push_back(r.mtp3.valid ? std::to_string(r.mtp3.dpc) : std::string("-"));
         row.push_back(r.mtp3.valid ? std::to_string(static_cast<unsigned>(r.mtp3.sls)) : std::string("-"));
+        row.push_back(dup_status_name(r.dup_status));
         row.push_back(r.matched ? r.matched_prefix : std::string("-"));
         row.push_back(r.matched ? r.route_target : std::string("-"));
+        const std::string framing = framing_text(r);
+        row.push_back(framing.empty() ? std::string("-") : framing);
         const std::string notes = record_notes(r);
         row.push_back(notes.empty() ? std::string("-") : notes);
         rows.push_back(row);
@@ -691,8 +721,9 @@ bool render_table(const InspectorReport* report, bool color, std::string* out) {
 
     const InspectorStats& s = report->stats;
     os << "\nTotal " << s.total << " | valid " << s.valid << " | invalid " << s.invalid << " | matched "
-       << s.matched << " | unmatched " << s.unmatched << " | duplicates " << s.duplicates << " | findings "
-       << report->findings.size() << "\n";
+       << s.matched << " | unmatched " << s.unmatched << " | unique " << s.unique_digits
+       << " | duplicate hits " << s.duplicates << " | duplicate rows " << s.duplicate_rows
+       << " | route findings " << report->findings.size() << "\n";
 
     *out = os.str();
     return true;
@@ -711,18 +742,23 @@ bool render_json(const InspectorReport* report, std::string* out) {
     std::ostringstream os;
 
     os << "{\n";
+    os << "  \"tool\": {\"name\": " << json_str(kToolName) << ", \"version\": " << json_str(kToolVersion) << "},\n";
     os << "  \"input\": " << json_str(report->input_label) << ",\n";
     os << "  \"prefix_table\": " << json_str(report->prefix_label) << ",\n";
+    os << "  \"framing\": {\"mode\": " << json_str(framing_name(cfg.framing)) << "},\n";
     os << "  \"header_offset\": {\"requested_nibbles\": " << cfg.offset_nibbles
        << ", \"nibble_unit\": " << true_false(cfg.nibble_unit)
-       << ", \"resolved_bytes\": " << report->resolved_offset_bytes
+       << ", \"resolved_nibbles\": " << report->resolved_offset_nibbles
+       << ", \"resolved_bytes\": " << (report->resolved_offset_nibbles / 2)
        << ", \"note\": " << json_str(report->offset_note) << "},\n";
     os << "  \"mtp3\": {\"extract\": " << true_false(cfg.extract_mtp3)
        << ", \"variant\": " << json_str(variant_name(cfg.mtp3_variant)) << ", \"inferred\": true},\n";
     os << "  \"strict\": " << true_false(cfg.strict) << ",\n";
     os << "  \"stats\": {\"total\": " << s.total << ", \"valid\": " << s.valid << ", \"invalid\": " << s.invalid
        << ", \"matched\": " << s.matched << ", \"unmatched\": " << s.unmatched
-       << ", \"unique_digits\": " << s.unique_digits << ", \"duplicates\": " << s.duplicates
+       << ", \"unique_digits\": " << s.unique_digits
+       << ", \"duplicates\": " << s.duplicates << ", \"duplicate_hits\": " << s.duplicates
+       << ", \"duplicate_groups\": " << s.duplicate_groups << ", \"duplicate_rows\": " << s.duplicate_rows
        << ", \"digit_len_mean\": " << fmt_double(s.mean_digit_len)
        << ", \"digit_len_min\": " << s.min_digit_len << ", \"digit_len_max\": " << s.max_digit_len << "},\n";
 
@@ -731,6 +767,10 @@ bool render_json(const InspectorReport* report, std::string* out) {
         const GtRecord& r = report->records[i];
         os << (i == 0 ? "\n" : ",\n");
         os << "    {\"line\": " << r.line_no << ", \"valid\": " << true_false(r.valid)
+           << ", \"dup_status\": " << json_str(dup_status_name(r.dup_status))
+           << ", \"framing_used\": " << json_str(r.framing_used)
+           << ", \"framing_issues\": " << json_str_array(r.framing_issues)
+           << ", \"framing_notes\": " << json_str_array(r.framing_notes)
            << ", \"format\": " << json_str(format_name(r.format))
            << ", \"gti\": " << (r.ai_parsed ? std::to_string(static_cast<unsigned>(r.gti)) : std::string("null"))
            << ", \"address_indicator\": "
@@ -747,6 +787,8 @@ bool render_json(const InspectorReport* report, std::string* out) {
         os << ", \"ssn\": " << (r.has_ssn ? std::to_string(r.ssn) : std::string("null"));
         os << ", \"point_code\": " << (r.has_point_code ? std::to_string(r.point_code) : std::string("null"));
         os << ", \"digits\": " << json_str(r.digits);
+        os << ", \"padding_octets\": " << r.padding_octets;
+        os << ", \"header_offset_nibbles\": " << r.header_offset_nibbles;
         os << ", \"header_offset_bytes\": " << r.header_offset_bytes;
         os << ", \"skipped_header_hex\": " << json_str(r.skipped_header_hex);
         if (r.mtp3.valid) {
@@ -795,14 +837,17 @@ bool render_csv(const InspectorReport* report, std::string* out) {
         return false;
     }
     std::ostringstream os;
-    os << "line,valid,format,gti,address_indicator,translation_type,numbering_plan,encoding_scheme,"
-          "nature_of_address,odd_flag,ssn,digits,digit_count,opc,dpc,sls,header_offset_bytes,"
-          "matched_prefix,route_target,issues\n";
+    os << "line,valid,dup_status,framing_used,format,gti,address_indicator,translation_type,numbering_plan,"
+          "encoding_scheme,nature_of_address,odd_flag,ssn,digits,digit_count,padding_octets,opc,dpc,sls,"
+          "header_offset_nibbles,header_offset_bytes,matched_prefix,route_target,framing_issues,framing_notes,"
+          "issues,warnings\n";
 
     for (const GtRecord& r : report->records) {
         std::vector<std::string> f;
         f.push_back(std::to_string(r.line_no));
         f.push_back(true_false(r.valid));
+        f.push_back(dup_status_name(r.dup_status));
+        f.push_back(r.framing_used);
         f.push_back(format_name(r.format));
         f.push_back(r.ai_parsed ? std::to_string(static_cast<unsigned>(r.gti)) : std::string());
         f.push_back(r.ai_parsed ? std::to_string(static_cast<unsigned>(r.address_indicator)) : std::string());
@@ -814,13 +859,18 @@ bool render_csv(const InspectorReport* report, std::string* out) {
         f.push_back(r.has_ssn ? std::to_string(r.ssn) : std::string());
         f.push_back(r.digits);
         f.push_back(std::to_string(r.digits.size()));
+        f.push_back(std::to_string(r.padding_octets));
         f.push_back(r.mtp3.valid ? std::to_string(r.mtp3.opc) : std::string());
         f.push_back(r.mtp3.valid ? std::to_string(r.mtp3.dpc) : std::string());
         f.push_back(r.mtp3.valid ? std::to_string(static_cast<unsigned>(r.mtp3.sls)) : std::string());
+        f.push_back(std::to_string(r.header_offset_nibbles));
         f.push_back(std::to_string(r.header_offset_bytes));
         f.push_back(r.matched ? r.matched_prefix : std::string());
         f.push_back(r.matched ? r.route_target : std::string());
-        f.push_back(record_notes(r));
+        f.push_back(join_strings(r.framing_issues, "; "));
+        f.push_back(join_strings(r.framing_notes, "; "));
+        f.push_back(join_strings(r.issues, "; "));
+        f.push_back(join_strings(r.warnings, "; "));
 
         for (std::size_t i = 0; i < f.size(); ++i) {
             if (i > 0) {

@@ -46,7 +46,8 @@ struct AnalysisResult {
 // the offset box; an empty string means 0. In bytes mode the value is 0..4096, in
 // nibble mode 0..8192. Returns false with a message in *err on bad input.
 bool make_offset_config(const std::string& value_text, bool nibble_unit, bool strict, bool extract_mtp3,
-                        Mtp3Variant variant, HeaderOffsetConfig* out, std::string* err);
+                        Mtp3Variant variant, HeaderOffsetConfig* out, std::string* err,
+                        FramingMode framing = FramingMode::Legacy);
 
 // Checks a prefix CSV without analysing anything. *rule_count receives the number of rules.
 bool validate_prefix_csv(const std::string& csv_text, std::size_t* rule_count, std::string* err);
@@ -63,7 +64,8 @@ std::vector<std::string> record_column_titles();
 // Cell text for one record, in the same order as record_column_titles().
 std::vector<std::string> record_columns(const AnalysisResult& result, std::size_t record_index);
 
-// Multi-line summary (one "Label: value" per line, separated by '\n').
+// Multi-line summary (one "Label: value" per line, separated by '\n'). Counts follow the v1.0.1
+// duplicate rule: unique + duplicate hits == valid.
 std::string kpi_summary(const InspectorStats& stats);
 
 }  // namespace gti::model

@@ -21,7 +21,7 @@ const char kIndexHtmlTemplate[] = R"GUIHTML(<!doctype html>
 </head>
 <body>
 <header class="top">
-  <h1>sccp-gt-inspector</h1>
+  <h1>sccp-gt-inspector <span class="ver">v1.0.1</span></h1>
   <p class="badge">Localhost only. Use synthetic or sanitized dumps.</p>
 </header>
 <main>
@@ -44,11 +44,12 @@ const char kIndexHtmlTemplate[] = R"GUIHTML(<!doctype html>
         <select id="offset-unit"><option value="bytes" selected>bytes</option><option value="nibbles">nibbles</option></select>
       </label>
       <label>Header offset
-        <input type="number" id="offset-value" min="0" max="8192" value="4">
+        <input type="number" id="offset-value" min="0" max="8192" value="0">
       </label>
-      <label>MTP3 label
-        <select id="mtp3"><option value="off">off</option><option value="itu" selected>itu</option><option value="ansi">ansi</option></select>
+      <label>Framing
+        <select id="framing"><option value="auto" selected>auto</option><option value="raw">raw SCCP address</option><option value="mtp3-itu">mtp3-itu (4-byte label)</option><option value="mtp3-ansi">mtp3-ansi (7-byte label)</option><option value="legacy">legacy (offset + optional MTP3)</option></select>
       </label>
+      <label class="check"><input type="checkbox" id="strict"> Strict (reject odd nibble offsets)</label>
       <label>Diagram style
         <select id="mermaid-style"><option value="flow">flow</option><option value="sequence">sequence</option><option value="both" selected>both</option></select>
       </label>
@@ -85,7 +86,7 @@ const char kIndexHtmlTemplate[] = R"GUIHTML(<!doctype html>
     <div class="table-wrap">
       <table class="records">
         <thead>
-          <tr><th>Line</th><th>Valid</th><th>Format</th><th>Digits</th><th>OPC</th><th>DPC</th><th>SLS</th><th>Prefix</th><th>Target</th><th>Dup</th><th>Issues</th></tr>
+          <tr><th>Line</th><th>Valid</th><th>Format</th><th>Digits</th><th>OPC</th><th>DPC</th><th>SLS</th><th>Prefix</th><th>Target</th><th>Dup</th><th>Framing</th><th>Issues</th></tr>
         </thead>
         <tbody id="records-body"></tbody>
       </table>
@@ -209,7 +210,8 @@ const char kAppJs[] = R"GUIJS((function () {
     prefixFile: byId("prefix-file"),
     offsetUnit: byId("offset-unit"),
     offsetValue: byId("offset-value"),
-    mtp3: byId("mtp3"),
+    framing: byId("framing"),
+    strict: byId("strict"),
     style: byId("mermaid-style"),
     analyze: byId("analyze"),
     status: byId("status"),
@@ -295,7 +297,8 @@ const char kAppJs[] = R"GUIJS((function () {
     form.set("prefix", ui.prefix.value);
     form.set("offset_unit", ui.offsetUnit.value);
     form.set("offset_value", ui.offsetValue.value || "0");
-    form.set("mtp3", ui.mtp3.value);
+    form.set("framing", ui.framing.value);
+    form.set("strict", ui.strict.checked ? "1" : "0");
     form.set("mermaid_style", ui.style.value);
 
     fetch("/api/analyze", {
@@ -344,7 +347,8 @@ const char kAppJs[] = R"GUIJS((function () {
       ["Valid", stats.valid],
       ["Invalid", stats.invalid],
       ["Unique GT", stats.unique_digits],
-      ["Duplicate hits", stats.duplicates],
+      ["Duplicate hits (repeats)", stats.duplicates],
+      ["Rows in duplicate groups", stats.duplicate_rows],
       ["Matched", stats.matched],
       ["Unmatched", stats.unmatched],
       ["Digit length mean", Number(stats.digit_len_mean).toFixed(2)],
@@ -360,10 +364,11 @@ const char kAppJs[] = R"GUIJS((function () {
     });
   }
 
+  // v1.0.1: duplicate rows are the First and Repeat records of the record-level rule.
   function duplicateLineSet(report) {
     var set = {};
-    (report.findings || []).forEach(function (finding) {
-      (finding.record_lines || []).forEach(function (line) { set[line] = true; });
+    (report.records || []).forEach(function (rec) {
+      if (rec.dup_status === "first" || rec.dup_status === "repeat") { set[rec.line] = true; }
     });
     return set;
   }
@@ -390,7 +395,11 @@ const char kAppJs[] = R"GUIJS((function () {
     tr.appendChild(el("td", "", mt.valid ? mt.sls : "-"));
     tr.appendChild(el("td", "", dash(rec.matched_prefix)));
     tr.appendChild(el("td", "", dash(rec.route_target)));
-    tr.appendChild(el("td", isDup ? "dup" : "", isDup ? "yes" : "-"));
+    tr.appendChild(el("td", isDup ? "dup" : "", isDup ? rec.dup_status : "-"));
+    var framingNotes = (rec.framing_issues || []).concat((rec.framing_notes || []).map(function (n) { return "note: " + n; }));
+    var framingText = rec.framing_used ? rec.framing_used : "-";
+    if (framingNotes.length) { framingText += ": " + framingNotes.join("; "); }
+    tr.appendChild(el("td", "", framingText));
     var notes = (rec.issues || []).concat((rec.warnings || []).map(function (w) { return "warn: " + w; }));
     tr.appendChild(el("td", "issues", notes.length ? notes.join("; ") : "-"));
     return tr;
@@ -673,7 +682,7 @@ const char kAppJs[] = R"GUIJS((function () {
     [ui.hex, ui.prefix, ui.offsetValue].forEach(function (node) {
       node.addEventListener("input", scheduleAnalyze);
     });
-    [ui.offsetUnit, ui.mtp3, ui.style].forEach(function (node) {
+    [ui.offsetUnit, ui.framing, ui.strict, ui.style].forEach(function (node) {
       node.addEventListener("change", scheduleAnalyze);
     });
     ui.analyze.addEventListener("click", analyze);

@@ -1,34 +1,64 @@
 # Changelog
 
-Notable project changes are recorded here. Release downloads and tag-specific
-change summaries are published through GitHub Releases.
+## 1.0.1
 
-## [1.0.0] - 2026-12-22
+Fixes and clarifications for the parser, the duplicate model and the reports, found while
+using the web GUI and the CLI.
+
+### Fixed
+
+- **Offset 0 and MTP3 warnings.** A zero offset with MTP3 extraction no longer emits an
+  "MTP3 routing label not extracted" warning. It is a framing note, and the record is judged
+  on its SCCP content. A label that is too short for the chosen framing makes the record
+  invalid only in the explicit `mtp3-itu` and `mtp3-ansi` modes, and it is reported as a
+  framing issue, not a GT issue.
+- **Odd nibble offsets.** `--offset-nibbles` skips exactly N nibbles. The old behaviour
+  truncated the offset to whole bytes, which misaligned the SCCP address and then failed with
+  "odd number of hex digits". `--strict` still rejects odd nibble offsets.
+- **Filler false positives.** Trailing `0xFF` octets are padding. They are ignored, counted in
+  `padding_octets`, and reported as a warning. They no longer cause
+  "filler nibble found before the final address digit". A filler nibble in any other position
+  is still an error, and its message points at the framing.
+- **Duplicate consistency.** Duplicate hits, unique GT, the per-row Dup flag and the Duplicates
+  filter all come from one rule: valid records grouped by decoded GT digits. Before, duplicate
+  hits counted repeated digits while the row flags came from OPC/DPC findings, so a GT repeated
+  on two routes was counted as a hit but no row was flagged.
+- **Prefix tables.** A first row is treated as a header only when its first field is
+  `prefix` (any case). Before, any non-numeric first row was silently dropped, and its route
+  never matched. A leading `+` on a prefix is accepted.
 
 ### Added
 
-- C++17 SCCP Global Title inspection with GTI 1–4 field decoding, BCD digit
-  packing checks, odd/even parity validation, and configurable SCCP header
-  offsets.
-- Optional partial ITU and ANSI MTP3 routing-label extraction, with inferred
-  OPC, DPC, and SLS context.
-- Longest-prefix CSV routing, duplicate Global Title grouping, reverse-route
-  and ping-pong findings, and table, JSON, CSV, Markdown, and Mermaid output.
-- Linux command-line application and interactive mode, optional
-  `127.0.0.1`-only browser GUI, and native Windows Win32 GUI.
-- Shared portable model and parser/analysis/report implementation used by all
-  front ends.
-- Synthetic GT and prefix fixtures plus core, model, and localhost GUI tests.
-- GitHub Actions CI for Linux tests, ASan/UBSan checks, optional GUI tests, and
-  an x86_64 MinGW-w64 Windows cross-build.
-- Tag-triggered Linux and Windows x86_64 release packaging with SHA-256
-  checksums and structured GitHub Release notes.
-- MIT license, security policy, release procedure, and synthetic-data guidance.
+- `--framing legacy|raw|mtp3-itu|mtp3-ansi|auto` in the CLI, a `framing` field in the web
+  GUI, and a Framing choice in the Windows GUI. The CLI default stays `legacy`.
+- `--version` prints `sccp-gt-inspector 1.0.1`.
+- Per-record fields: `dup_status` (`unique`, `first`, `repeat`, `n/a`), `framing_used`,
+  `framing_issues`, `framing_notes`, `header_offset_nibbles`, `padding_octets`.
+- Statistics: `duplicate_groups`, `duplicate_rows`, `duplicate_hits` (an alias of
+  `duplicates`); the JSON output has a `tool` object with the version and a `framing` object.
+- Dup and Framing columns in the terminal table, the Markdown report, the web page and the
+  Windows list.
+- Regression tests for zero offsets, exact nibble offsets, BCD filler and padding, the 15-digit
+  boundary, duplicate consistency, and prefix CSV matching.
 
-### Changed
+### Changed (output compatibility)
 
-- MinGW-w64 Windows CLI and Win32 GUI releases statically link the GCC and C++
-  runtimes so the packaged executables do not require additional MinGW runtime
-  DLLs.
-- Repository ignore rules explicitly exclude build outputs, binaries, release
-  archives, patches, and diffs.
+- **CSV** column order changed. `issues` now holds GT issues only; warnings have their own
+  `warnings` column; `framing_issues` and `framing_notes` are new; `header_offset_nibbles`
+  is added and `header_offset_bytes` is kept. Consumers that read CSV columns by position must
+  be updated.
+- **JSON**: `header_offset.resolved_nibbles` is new and `resolved_bytes` is kept.
+  `stats.duplicates` keeps its meaning (duplicate hits); `duplicate_hits` is an explicit alias.
+  Records gain the fields listed above.
+- **Dup values** are `first`, `repeat`, `unique` and `n/a` instead of `yes` and `-`.
+- **Terminal table** gains Dup and Framing columns. Framing notes no longer appear in the Issues
+  column.
+- **Web GUI** defaults to offset 0 and framing `auto` (it was offset 4 with MTP3 itu).
+- **Windows GUI** shows a Framing combo in place of the MTP3 combo, and its title shows the version.
+- **Interactive mode** reports the resolved offset in nibbles.
+
+### Compatibility
+
+- The legacy options `--offset-bytes`, `--offset-nibbles`, `--extract-mtp3` and
+  `--mtp3-variant` keep their meaning.
+- The web API still accepts `mtp3=off|itu|ansi` when `framing` is absent.

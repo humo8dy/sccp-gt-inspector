@@ -35,7 +35,7 @@ using winui::utf8_to_wide;
 using winui::wide_to_utf8;
 
 constexpr wchar_t kWindowClass[] = L"SccpGtInspectorWin32";
-constexpr wchar_t kAppTitle[] = L"sccp-gt-inspector";
+constexpr wchar_t kAppTitle[] = L"sccp-gt-inspector 1.0.1";
 constexpr std::size_t kMaxHexFileBytes = 8u * 1024u * 1024u;
 constexpr std::size_t kMaxPrefixFileBytes = 256u * 1024u;
 constexpr WPARAM kEditLimitChars = 16u * 1024u * 1024u;
@@ -45,7 +45,7 @@ const wchar_t kCsvFilter[] = L"Prefix tables (*.csv)\0*.csv\0Text files (*.txt)\
 const wchar_t kMarkdownFilter[] = L"Markdown (*.md)\0*.md\0All files (*.*)\0*.*\0\0";
 
 // Column widths at 96 DPI, in the order of model::record_column_titles().
-const int kColumnWidths[] = {52, 56, 64, 140, 64, 64, 48, 90, 150, 48, 420};
+const int kColumnWidths[] = {52, 56, 64, 140, 64, 64, 48, 48, 90, 150, 260, 420};
 
 enum ControlId : int {
     ID_OFFSET_EDIT = 1001,
@@ -196,12 +196,12 @@ HWND add_child(AppState& st, const wchar_t* class_name, const wchar_t* text, DWO
 
 void build_controls(AppState& st) {
     st.offset_label = add_child(st, L"STATIC", L"Header offset:", SS_LEFT | SS_CENTERIMAGE, 0, 0);
-    st.offset_edit = add_child(st, L"EDIT", L"4", WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER,
+    st.offset_edit = add_child(st, L"EDIT", L"0", WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER,
                                WS_EX_CLIENTEDGE, ID_OFFSET_EDIT);
     st.offset_bytes = add_child(st, L"BUTTON", L"bytes", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 0,
                                 ID_OFFSET_BYTES);
     st.offset_nibbles = add_child(st, L"BUTTON", L"nibbles", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, ID_OFFSET_NIBBLES);
-    st.mtp3_label = add_child(st, L"STATIC", L"MTP3:", SS_LEFT | SS_CENTERIMAGE, 0, 0);
+    st.mtp3_label = add_child(st, L"STATIC", L"Framing:", SS_LEFT | SS_CENTERIMAGE, 0, 0);
     st.mtp3_combo = add_child(st, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, ID_MTP3_COMBO);
     st.strict_check = add_child(st, L"BUTTON", L"Strict", BS_AUTOCHECKBOX | WS_TABSTOP, 0, ID_STRICT);
     st.load_hex = add_child(st, L"BUTTON", L"Load File...", BS_PUSHBUTTON | WS_TABSTOP, 0, ID_LOAD_HEX);
@@ -240,10 +240,13 @@ void build_controls(AppState& st) {
     }
 
     if (st.mtp3_combo != nullptr) {
-        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"off"));
-        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"itu"));
-        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ansi"));
-        SendMessageW(st.mtp3_combo, CB_SETCURSEL, 1, 0);
+        // Order must match kFramingChoices in on_analyze.
+        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"auto"));
+        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"raw SCCP address"));
+        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"mtp3-itu"));
+        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"mtp3-ansi"));
+        SendMessageW(st.mtp3_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"legacy"));
+        SendMessageW(st.mtp3_combo, CB_SETCURSEL, 0, 0);
     }
     if (st.filter_combo != nullptr) {
         for (int i = 0; i <= static_cast<int>(model::RecordFilter::Duplicates); ++i) {
@@ -308,8 +311,8 @@ void layout(AppState& st) {
     place_tool(st.offset_edit, px(56, dpi), row);
     place_tool(st.offset_bytes, px(64, dpi), row);
     place_tool(st.offset_nibbles, px(84, dpi), row);
-    place_tool(st.mtp3_label, px(50, dpi), row);
-    place_tool(st.mtp3_combo, px(84, dpi), px(140, dpi));
+    place_tool(st.mtp3_label, px(62, dpi), row);
+    place_tool(st.mtp3_combo, px(132, dpi), px(140, dpi));
     place_tool(st.strict_check, px(70, dpi), row);
     place_tool(st.load_hex, px(120, dpi), row);
     place_tool(st.load_prefix, px(168, dpi), row);
@@ -503,14 +506,23 @@ void on_load_prefix(AppState& st) {
 void on_analyze(AppState& st) {
     const bool nibble_unit = SendMessageW(st.offset_nibbles, BM_GETCHECK, 0, 0) == BST_CHECKED;
     const bool strict = SendMessageW(st.strict_check, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    const int mtp3_choice = static_cast<int>(SendMessageW(st.mtp3_combo, CB_GETCURSEL, 0, 0));
-    const bool extract_mtp3 = (mtp3_choice == 1 || mtp3_choice == 2);
-    const gti::Mtp3Variant variant = (mtp3_choice == 2) ? gti::Mtp3Variant::Ansi : gti::Mtp3Variant::Itu;
+    // Combo order: auto, raw SCCP address, mtp3-itu, mtp3-ansi, legacy.
+    static const gti::FramingMode kFramingChoices[] = {gti::FramingMode::Auto, gti::FramingMode::Raw,
+                                                       gti::FramingMode::Mtp3Itu, gti::FramingMode::Mtp3Ansi,
+                                                       gti::FramingMode::Legacy};
+    int framing_choice = static_cast<int>(SendMessageW(st.mtp3_combo, CB_GETCURSEL, 0, 0));
+    if (framing_choice < 0 || framing_choice > 4) {
+        framing_choice = 0;
+    }
+    const gti::FramingMode framing = kFramingChoices[framing_choice];
+    const bool extract_mtp3 = (framing == gti::FramingMode::Legacy);
+    const gti::Mtp3Variant variant = (framing == gti::FramingMode::Mtp3Ansi) ? gti::Mtp3Variant::Ansi
+                                                                             : gti::Mtp3Variant::Itu;
 
     gti::HeaderOffsetConfig offset;
     std::string err;
     if (!model::make_offset_config(wide_to_utf8(winui::window_text(st.offset_edit)), nibble_unit, strict,
-                                   extract_mtp3, variant, &offset, &err)) {
+                                   extract_mtp3, variant, &offset, &err, framing)) {
         show_message(st.hwnd, utf8_to_wide(err), MB_ICONWARNING);
         set_status(st, L"Fix the header offset and press Analyze again.");
         return;
@@ -610,7 +622,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     switch (msg) {
         case WM_GETMINMAXINFO: {
             auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
-            limits->ptMinTrackSize.x = px(920, st->dpi);
+            limits->ptMinTrackSize.x = px(1000, st->dpi);
             limits->ptMinTrackSize.y = px(600, st->dpi);
             return 0;
         }

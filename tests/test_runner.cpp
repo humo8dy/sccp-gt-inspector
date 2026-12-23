@@ -63,7 +63,7 @@ void test_header_offsets() {
     std::string note;
     std::string err;
     EXPECT_TRUE(resolve_header_offset(cfg, &bytes, &note, &err));
-    EXPECT_TRUE(bytes == 4 && note.empty());
+    EXPECT_TRUE(bytes == 8 && note.empty());
 
     cfg.offset_nibbles = 7;
     cfg.nibble_unit = true;
@@ -73,7 +73,7 @@ void test_header_offsets() {
 
     cfg.strict = false;
     EXPECT_TRUE(resolve_header_offset(cfg, &bytes, &note, &err));
-    EXPECT_TRUE(bytes == 3 && !note.empty());
+    EXPECT_TRUE(bytes == 7 && !note.empty());
     EXPECT_TRUE(!resolve_header_offset(cfg, nullptr, &note, &err));
 }
 
@@ -268,7 +268,7 @@ void test_empty_inputs() {
 
     std::string csv;
     EXPECT_TRUE(render_csv(&empty, &csv));
-    EXPECT_TRUE(csv.find("line,valid,format") == 0);
+    EXPECT_TRUE(csv.find("line,valid,dup_status,framing_used") == 0);
 }
 
 void test_mermaid_rendering() {
@@ -352,6 +352,257 @@ void test_names_and_utilities() {
     EXPECT_TRUE(join_strings({"a", "b"}, ", ") == "a, b");
 }
 
+
+// ---------------------------------------------------------------------------
+// Version 1.0.1 regression tests: framing modes, exact nibble offsets, BCD filler and
+// padding, the 15-digit boundary, duplicate consistency, and prefix CSV matching.
+// ---------------------------------------------------------------------------
+
+bool has_text(const std::string& text, const std::string& needle) {
+    return text.find(needle) != std::string::npos;
+}
+
+HeaderOffsetConfig make_cfg(std::size_t nibbles, bool nibble_unit, FramingMode mode, bool extract = false,
+                            bool strict = false) {
+    HeaderOffsetConfig cfg;
+    cfg.offset_nibbles = nibbles;
+    cfg.nibble_unit = nibble_unit;
+    cfg.framing = mode;
+    cfg.extract_mtp3 = extract;
+    cfg.strict = strict;
+    return cfg;
+}
+
+void test_v101_version_and_framing_names() {
+    EXPECT_TRUE(std::string(kToolVersion) == "1.0.1");
+    EXPECT_TRUE(std::string(kToolName) == "sccp-gt-inspector");
+    EXPECT_TRUE(std::string(framing_name(FramingMode::Auto)) == "auto");
+    FramingMode mode = FramingMode::Legacy;
+    EXPECT_TRUE(parse_framing_name("mtp3-itu-sccp", &mode) && mode == FramingMode::Mtp3Itu);
+    EXPECT_TRUE(parse_framing_name("raw-sccp-addr", &mode) && mode == FramingMode::Raw);
+    EXPECT_TRUE(!parse_framing_name("sctp", &mode));
+}
+
+void test_v101_header_offset_zero() {
+    const std::string raw = "12 06 00 12 08 99 09 10 21 32 43";   // raw SCCP address: GTI 4, SSN 6
+    GtRecord rec;
+    std::string err;
+
+    // Legacy with extraction at offset 0: valid, and the missing label is a note, not a warning.
+    HeaderOffsetConfig legacy = make_cfg(0, false, FramingMode::Legacy, true);
+    EXPECT_TRUE(parse_gt_hex(raw, &legacy, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.warnings.empty());
+    EXPECT_TRUE(!rec.mtp3.valid);
+    EXPECT_TRUE(rec.framing_issues.empty());
+    EXPECT_TRUE(rec.framing_notes.size() == 1 && has_text(rec.framing_notes[0], "header offset is 0"));
+    EXPECT_TRUE(rec.header_offset_nibbles == 0 && rec.header_offset_bytes == 0);
+    EXPECT_TRUE(rec.framing_used == "legacy" && rec.digits == "999001122334");
+
+    // The same at nibble units.
+    HeaderOffsetConfig zero_nibbles = make_cfg(0, true, FramingMode::Legacy, true);
+    EXPECT_TRUE(parse_gt_hex(raw, &zero_nibbles, &rec, &err) && rec.valid && rec.warnings.empty());
+
+    // Raw framing never mentions an MTP3 label.
+    HeaderOffsetConfig raw_cfg = make_cfg(0, false, FramingMode::Raw, true);
+    EXPECT_TRUE(parse_gt_hex(raw, &raw_cfg, &rec, &err) && rec.valid);
+    EXPECT_TRUE(rec.framing_notes.empty() && rec.framing_used == "raw");
+    EXPECT_TRUE(!rec.mtp3.valid);
+
+    // mtp3-itu on a record shorter than a label is a framing issue, and the GT is not judged.
+    HeaderOffsetConfig itu = make_cfg(0, false, FramingMode::Mtp3Itu);
+    EXPECT_TRUE(!parse_gt_hex("12 06", &itu, &rec, &err));
+    EXPECT_TRUE(!rec.valid && rec.issues.empty() && rec.framing_issues.size() == 1);
+    EXPECT_TRUE(has_text(rec.framing_issues[0], "too short"));
+
+    // mtp3-itu with a real label: the label is read and the GT decodes.
+    EXPECT_TRUE(parse_gt_hex("02 48 00 51 12 06 00 12 08 99 09 10 21 32 43", &itu, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.mtp3.valid && rec.mtp3.opc == 1025 && rec.mtp3.dpc == 2050);
+
+    // Auto: a raw address is taken as raw; a labelled record is detected as MTP3 ITU.
+    HeaderOffsetConfig auto_cfg = make_cfg(0, false, FramingMode::Auto);
+    EXPECT_TRUE(parse_gt_hex(raw, &auto_cfg, &rec, &err) && rec.valid);
+    EXPECT_TRUE(rec.framing_used == "raw (auto)");
+    EXPECT_TRUE(parse_gt_hex("02 48 00 51 12 06 00 12 08 99 09 10 21 32 43", &auto_cfg, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.framing_used == "mtp3-itu (auto)" && rec.mtp3.opc == 1025);
+}
+
+void test_v101_nibble_offsets() {
+    const std::string raw_record = "12 06 00 12 08 99 09 10 21 32 43";
+    const std::string labelled = "02 48 00 51 " + raw_record;
+    GtRecord rec;
+    std::string err;
+
+    // One leading nibble, then the raw record: exactly one nibble is skipped and the record decodes.
+    HeaderOffsetConfig one = make_cfg(1, true, FramingMode::Raw);
+    EXPECT_TRUE(parse_gt_hex("0 " + raw_record, &one, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.header_offset_nibbles == 1 && rec.header_offset_bytes == 0);
+    EXPECT_TRUE(rec.digits == "999001122334");
+    EXPECT_TRUE(rec.framing_notes.size() == 1 && has_text(rec.framing_notes[0], "not byte aligned"));
+
+    // Strict mode rejects the same odd offset.
+    HeaderOffsetConfig one_strict = make_cfg(1, true, FramingMode::Raw, false, true);
+    EXPECT_TRUE(!parse_gt_hex("0 " + raw_record, &one_strict, &rec, &err));
+    EXPECT_TRUE(!rec.valid && has_text(err, "not byte aligned"));
+
+    // Seven nibbles leave an odd remainder: rejected as a framing issue, never silently truncated.
+    HeaderOffsetConfig seven = make_cfg(7, true, FramingMode::Raw);
+    EXPECT_TRUE(!parse_gt_hex(raw_record, &seven, &rec, &err));
+    EXPECT_TRUE(rec.framing_issues.size() == 1 && has_text(rec.framing_issues[0], "odd number of nibbles"));
+
+    // Eight nibbles are four bytes: the legacy label is read from them and the record decodes.
+    HeaderOffsetConfig eight = make_cfg(8, true, FramingMode::Legacy, true);
+    EXPECT_TRUE(parse_gt_hex(labelled, &eight, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.header_offset_bytes == 4 && rec.mtp3.valid && rec.mtp3.opc == 1025);
+
+    // Resolution itself: non-strict keeps the exact nibble count and notes it.
+    std::size_t nibbles = 0;
+    std::string note;
+    HeaderOffsetConfig seven_cfg = make_cfg(7, true, FramingMode::Raw);
+    EXPECT_TRUE(resolve_header_offset(seven_cfg, &nibbles, &note, &err));
+    EXPECT_TRUE(nibbles == 7 && !note.empty());
+}
+
+void test_v101_bcd_filler_and_padding() {
+    GtRecord rec;
+    std::string err;
+    HeaderOffsetConfig raw = make_cfg(0, false, FramingMode::Raw);
+
+    // Odd count closed by a filler F: valid, 11 digits, filler excluded.
+    EXPECT_TRUE(parse_gt_hex("12 06 00 11 88 99 09 10 21 32 F3", &raw, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.digits == "99900112233" && rec.digits.size() == 11 && rec.digits_odd);
+    EXPECT_TRUE(rec.padding_octets == 0);
+
+    // A trailing 0xFF octet is padding: still valid, reported as a warning.
+    EXPECT_TRUE(parse_gt_hex("12 06 00 11 88 99 09 10 21 32 F3 FF", &raw, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.digits == "99900112233" && rec.padding_octets == 1);
+    EXPECT_TRUE(rec.warnings.size() == 1 && has_text(rec.warnings[0], "padding"));
+
+    // Two padding octets.
+    EXPECT_TRUE(parse_gt_hex("12 06 00 11 88 99 09 10 21 32 F3 FF FF", &raw, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.padding_octets == 2);
+
+    // Even count with no filler, followed by padding.
+    EXPECT_TRUE(parse_gt_hex("12 06 00 12 08 99 09 10 21 32 43 FF", &raw, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.digits == "999001122334" && rec.padding_octets == 1);
+
+    // A filler in the middle is an error, and the message points at the framing.
+    EXPECT_TRUE(!parse_gt_hex("12 06 00 12 08 99 F9 10 21 32 43", &raw, &rec, &err));
+    EXPECT_TRUE(!rec.valid && has_text(err, "unexpected filler nibble"));
+
+    // Only padding after the GT header: no address digits.
+    EXPECT_TRUE(!parse_gt_hex("12 06 00 12 08 FF FF", &raw, &rec, &err));
+    EXPECT_TRUE(!rec.issues.empty() && has_text(rec.issues[0], "padding"));
+
+    // Direct decoder checks.
+    const std::uint8_t odd_bytes[] = {0x99, 0x09, 0x10, 0x21, 0x32, 0xF3};
+    BcdDecode odd;
+    EXPECT_TRUE(decode_bcd_digits_detailed(odd_bytes, 6, &odd, &err));
+    EXPECT_TRUE(odd.digits == "99900112233" && odd.filler_terminated && odd.padding_octets == 0);
+    const std::uint8_t even_bytes[] = {0x99, 0x09, 0x10, 0x21, 0x32, 0x43};
+    BcdDecode even;
+    EXPECT_TRUE(decode_bcd_digits_detailed(even_bytes, 6, &even, &err));
+    EXPECT_TRUE(even.digits == "999001122334" && !even.filler_terminated);
+}
+
+void test_v101_15_digit_boundary() {
+    GtRecord rec;
+    std::string err;
+    HeaderOffsetConfig raw = make_cfg(0, false, FramingMode::Raw);
+
+    // 15 digits: eight octets closed by a filler (ES 1, odd NAI). Valid.
+    EXPECT_TRUE(parse_gt_hex("12 06 00 11 88 99 09 10 21 32 54 76 F8", &raw, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.digits == "999001122345678" && rec.digits.size() == 15);
+
+    // The same 15 digits followed by padding: padding is not digits, so still valid at 15.
+    EXPECT_TRUE(parse_gt_hex("12 06 00 11 88 99 09 10 21 32 54 76 F8 FF", &raw, &rec, &err));
+    EXPECT_TRUE(rec.valid && rec.digits.size() == 15 && rec.padding_octets == 1);
+
+    // 16 digits: invalid, and the issue names the 15-digit maximum.
+    EXPECT_TRUE(!parse_gt_hex("12 06 00 12 08 99 09 10 21 32 54 76 98", &raw, &rec, &err));
+    EXPECT_TRUE(!rec.valid && rec.digits.size() == 16);
+    EXPECT_TRUE(!rec.issues.empty() && has_text(rec.issues[0], "15-digit"));
+}
+
+void test_v101_duplicates_consistent() {
+    const std::vector<GtInputLine> lines = {
+        {1, "02 48 00 51 12 06 00 12 08 99 09 10 21 32 43"},   // GT X on 1025->2050
+        {2, "02 08 E8 13 12 06 00 12 08 99 09 10 21 32 43"},   // GT X on 4000->2050 (not a reverse pair)
+        {3, "02 48 00 51 12 06 00 12 08 99 09 00 11 21 22"},   // GT Y on 1025->2050
+        {4, "02 48 00 51 12 06 00 12 08 99 09 10 21 32 4"},    // invalid: odd nibble count after the label
+    };
+    const std::vector<PrefixRule> no_rules;
+    const InspectorReport report = build_report(lines, make_cfg(8, true, FramingMode::Legacy, true), no_rules,
+                                                "dup test", "none");
+
+    const InspectorStats& s = report.stats;
+    EXPECT_TRUE(s.valid == 3 && s.invalid == 1);
+    EXPECT_TRUE(s.unique_digits == 2);
+    EXPECT_TRUE(s.duplicates == 1);
+    EXPECT_TRUE(s.duplicate_groups == 1);
+    EXPECT_TRUE(s.duplicate_rows == 2);
+    EXPECT_TRUE(s.valid == s.unique_digits + s.duplicates);
+    EXPECT_TRUE(s.duplicate_rows == s.duplicates + s.duplicate_groups);
+
+    // Per-row status agrees with the counters.
+    EXPECT_TRUE(report.records[0].dup_status == DupStatus::First);
+    EXPECT_TRUE(report.records[1].dup_status == DupStatus::Repeat);
+    EXPECT_TRUE(report.records[2].dup_status == DupStatus::Unique);
+    EXPECT_TRUE(report.records[3].dup_status == DupStatus::NotApplicable);
+
+    // Different routes are not a route loop, so no route finding exists, yet the rows are duplicates.
+    EXPECT_TRUE(report.findings.empty());
+
+    std::string json;
+    EXPECT_TRUE(render_json(&report, &json));
+    EXPECT_TRUE(has_text(json, "\"duplicate_rows\": 2"));
+    EXPECT_TRUE(has_text(json, "\"dup_status\": \"first\""));
+    EXPECT_TRUE(has_text(json, "\"dup_status\": \"repeat\""));
+    EXPECT_TRUE(has_text(json, "\"version\": \"1.0.1\""));
+
+    std::string md;
+    EXPECT_TRUE(render_markdown_report(&report, nullptr, &md));
+    EXPECT_TRUE(has_text(md, "| Rows in duplicate groups | 2 |"));
+    EXPECT_TRUE(has_text(md, "| Duplicate hits (repeats) | 1 |"));
+}
+
+void test_v101_prefix_csv_matching() {
+    std::string err;
+    std::vector<PrefixRule> rules;
+
+    // A leading '+' is accepted and ignored for matching.
+    std::istringstream plus("+99900,ROUTE-PLUS,e164 style\n");
+    EXPECT_TRUE(parse_prefix_csv(plus, &rules, &err) && rules.size() == 1 && rules[0].prefix == "99900");
+
+    // The header row is recognised by its name, in any case.
+    std::istringstream header("PREFIX,Target\n999,ALPHA\n");
+    EXPECT_TRUE(parse_prefix_csv(header, &rules, &err) && rules.size() == 1 && rules[0].target == "ALPHA");
+
+    // A bad first row is an error, not a silently skipped header.
+    std::istringstream bad_first("99x,BRAVO\n999,ALPHA\n");
+    EXPECT_TRUE(!parse_prefix_csv(bad_first, &rules, &err));
+    EXPECT_TRUE(has_text(err, "must contain only decimal digits"));
+
+    std::istringstream lone_plus("+,X\n");
+    EXPECT_TRUE(!parse_prefix_csv(lone_plus, &rules, &err));
+
+    // Matching on valid decoded GTs drives Matched and Unmatched; invalid records count in neither.
+    std::istringstream table("+99900,ROUTE-PLUS\n999,ALPHA\n");
+    EXPECT_TRUE(parse_prefix_csv(table, &rules, &err) && rules.size() == 2);
+    const std::vector<GtInputLine> lines = {
+        {1, "12 06 00 12 08 99 09 10 21 32 43"},   // 999001122334: longest match 99900 -> ROUTE-PLUS
+        {2, "12 06 00 11 88 99 09 10 21 32 F3"},   // 99900112233: 99900 -> ROUTE-PLUS
+        {3, "12 06 00 12 08 44 77 00 09 10 32"},   // 447700900123: no rule
+        {4, "12 06 00 12 08 99 09 10 21 32 4"},    // invalid (odd nibble count)
+    };
+    const InspectorReport report = build_report(lines, make_cfg(0, false, FramingMode::Raw), rules, "prefix test", "table");
+    EXPECT_TRUE(report.stats.valid == 3 && report.stats.invalid == 1);
+    EXPECT_TRUE(report.stats.matched == 2 && report.stats.unmatched == 1);
+    EXPECT_TRUE(report.stats.matched + report.stats.unmatched == report.stats.valid);
+    EXPECT_TRUE(report.records[0].route_target == "ROUTE-PLUS" && report.records[0].matched_prefix == "99900");
+    EXPECT_TRUE(!report.records[2].matched);
+    EXPECT_TRUE(!report.records[3].matched && report.records[3].route_target.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -369,6 +620,13 @@ int main() {
     test_mermaid_rendering();
     test_markdown_and_exports();
     test_names_and_utilities();
+    test_v101_version_and_framing_names();
+    test_v101_header_offset_zero();
+    test_v101_nibble_offsets();
+    test_v101_bcd_filler_and_padding();
+    test_v101_15_digit_boundary();
+    test_v101_duplicates_consistent();
+    test_v101_prefix_csv_matching();
 
     std::cout << g_checks << " checks, " << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;

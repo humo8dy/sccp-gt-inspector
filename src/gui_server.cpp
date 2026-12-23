@@ -210,16 +210,30 @@ HttpResponse analyze_form(const std::map<std::string, std::string>& form) {
         return json_error(400, "offset unit must be bytes or nibbles");
     }
 
-    const std::string mtp3 = form_field(form, "mtp3", "off");
-    if (mtp3 == "off") {
-        cfg.extract_mtp3 = false;
-    } else if (mtp3 == "itu" || mtp3 == "ansi") {
-        cfg.extract_mtp3 = true;
-        cfg.mtp3_variant = (mtp3 == "ansi") ? Mtp3Variant::Ansi : Mtp3Variant::Itu;
+    // v1.0.1: "framing" selects the input framing. Older clients send mtp3=off|itu|ansi,
+    // which means legacy framing with an optional MTP3 label from the skipped header.
+    const std::string framing_text = trim_text(form_field(form, "framing", ""));
+    if (!framing_text.empty()) {
+        if (!parse_framing_name(framing_text, &cfg.framing)) {
+            return json_error(400, "framing must be auto, raw, mtp3-itu, mtp3-ansi, or legacy");
+        }
+        if (cfg.framing == FramingMode::Mtp3Itu) {
+            cfg.mtp3_variant = Mtp3Variant::Itu;
+        } else if (cfg.framing == FramingMode::Mtp3Ansi) {
+            cfg.mtp3_variant = Mtp3Variant::Ansi;
+        }
     } else {
-        return json_error(400, "MTP3 label must be off, itu, or ansi");
+        const std::string mtp3 = form_field(form, "mtp3", "off");
+        if (mtp3 == "off") {
+            cfg.extract_mtp3 = false;
+        } else if (mtp3 == "itu" || mtp3 == "ansi") {
+            cfg.extract_mtp3 = true;
+            cfg.mtp3_variant = (mtp3 == "ansi") ? Mtp3Variant::Ansi : Mtp3Variant::Itu;
+        } else {
+            return json_error(400, "MTP3 label must be off, itu, or ansi");
+        }
     }
-    cfg.strict = false;
+    cfg.strict = (form_field(form, "strict", "") == "1");
 
     MermaidOptions mermaid;
     const std::string style = form_field(form, "mermaid_style", "both");

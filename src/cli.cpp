@@ -89,6 +89,7 @@ CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::str
     *out = CliOptions{};
 
     bool help = false;
+    bool version = false;
     bool offset_bytes_given = false;
     bool offset_nibbles_given = false;
     std::size_t offset_value = 0;
@@ -131,6 +132,11 @@ CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::str
         if (name == "-h" || name == "--help") {
             if (!reject_flag_value()) return CliStatus::UsageError;
             help = true;
+            continue;
+        }
+        if (name == "--version") {
+            if (!reject_flag_value()) return CliStatus::UsageError;
+            version = true;
             continue;
         }
         if (name == "--interactive") {
@@ -212,6 +218,12 @@ CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::str
                 return CliStatus::UsageError;
             }
             out->mermaid.max_nodes = nodes;
+        } else if (name == "--framing") {
+            if (!take_value(&value)) return CliStatus::UsageError;
+            if (!parse_framing_name(value, &out->offset.framing)) {
+                set_err(err_msg, "--framing must be legacy, raw, mtp3-itu, mtp3-ansi, or auto, got '" + value + "'");
+                return CliStatus::UsageError;
+            }
         } else if (!arg.empty() && arg[0] == '-') {
             set_err(err_msg, "unknown option '" + name + "'");
             return CliStatus::UsageError;
@@ -221,8 +233,20 @@ CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::str
         }
     }
 
+    if (version) {
+        return CliStatus::Version;
+    }
     if (help) {
         return CliStatus::Help;
+    }
+    if (out->offset.framing != FramingMode::Legacy && out->offset.extract_mtp3) {
+        set_err(err_msg, "--extract-mtp3 applies only to --framing legacy; the other modes read the label themselves");
+        return CliStatus::UsageError;
+    }
+    if (out->offset.framing == FramingMode::Mtp3Itu) {
+        out->offset.mtp3_variant = Mtp3Variant::Itu;
+    } else if (out->offset.framing == FramingMode::Mtp3Ansi) {
+        out->offset.mtp3_variant = Mtp3Variant::Ansi;
     }
 
     if (offset_bytes_given && offset_nibbles_given) {
@@ -259,6 +283,9 @@ void print_usage(std::ostream& os) {
        << "Input (one of these, or --interactive):\n"
        << "  --hex HEX                    Inspect one hex dump\n"
        << "  --file PATH                  Inspect a file of hex dumps (one per line, '#' starts a comment)\n\n"
+       << "Framing (version " << kToolVersion << "):\n"
+       << "  --framing MODE               legacy (default), raw, mtp3-itu, mtp3-ansi, or auto\n"
+       << "  --version                    Print the version and exit\n\n"
        << "Header handling:\n"
        << "  --offset-bytes N             Skip N leading bytes before the SCCP address\n"
        << "  --offset-nibbles N           Skip N leading nibbles (odd N is truncated, or rejected with --strict)\n"

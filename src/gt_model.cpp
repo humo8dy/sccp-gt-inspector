@@ -1,8 +1,8 @@
 // gt_model.cpp
 //
-// Portable model layer. Every decision the GUI makes about parsing, validation,
-// routing, duplicates and report text goes through the core library; this file only
-// arranges the results for display.
+// Portable model layer (version 1.0.1). Every decision the GUIs make about parsing,
+// framing, validation, routing and duplicates goes through the core library; this file
+// only arranges the results for display.
 
 #include "gt_model.hpp"
 
@@ -30,6 +30,19 @@ std::string joined_notes(const GtRecord& rec) {
     return join_strings(parts, "; ");
 }
 
+// Framing column: the framing used, then its problems and notes. Kept apart from Issues.
+std::string framing_cell(const GtRecord& rec) {
+    std::vector<std::string> details = rec.framing_issues;
+    for (const std::string& note : rec.framing_notes) {
+        details.push_back("note: " + note);
+    }
+    const std::string detail = join_strings(details, "; ");
+    if (rec.framing_used.empty()) {
+        return detail;
+    }
+    return detail.empty() ? rec.framing_used : rec.framing_used + ": " + detail;
+}
+
 }  // namespace
 
 const char* filter_label(RecordFilter filter) {
@@ -44,7 +57,7 @@ const char* filter_label(RecordFilter filter) {
 }
 
 bool make_offset_config(const std::string& value_text, bool nibble_unit, bool strict, bool extract_mtp3,
-                        Mtp3Variant variant, HeaderOffsetConfig* out, std::string* err) {
+                        Mtp3Variant variant, HeaderOffsetConfig* out, std::string* err, FramingMode framing) {
     if (out == nullptr) {
         set_message(err, "internal error: no offset configuration output");
         return false;
@@ -74,6 +87,7 @@ bool make_offset_config(const std::string& value_text, bool nibble_unit, bool st
     cfg.strict = strict;
     cfg.extract_mtp3 = extract_mtp3;
     cfg.mtp3_variant = variant;
+    cfg.framing = framing;
     *out = cfg;
     return true;
 }
@@ -124,13 +138,11 @@ AnalysisResult run_analysis(const AnalysisRequest& request) {
     const std::string prefix_label = request.prefix_label.empty() ? std::string("none") : request.prefix_label;
     result.report = build_report(lines, request.offset, rules, request.input_label, prefix_label);
 
+    // Duplicate rows are exactly the First and Repeat records of the duplicate rule.
     result.duplicate_flags.assign(result.report.records.size(), false);
-    for (const DuplicateFinding& finding : result.report.findings) {
-        for (std::size_t index : finding.record_indices) {
-            if (index < result.duplicate_flags.size()) {
-                result.duplicate_flags[index] = true;
-            }
-        }
+    for (std::size_t i = 0; i < result.report.records.size(); ++i) {
+        const DupStatus status = result.report.records[i].dup_status;
+        result.duplicate_flags[i] = (status == DupStatus::First || status == DupStatus::Repeat);
     }
 
     if (!render_markdown_report(&result.report, &request.mermaid, &result.markdown)) {
@@ -174,7 +186,7 @@ std::vector<std::size_t> visible_records(const AnalysisResult& result, RecordFil
 }
 
 std::vector<std::string> record_column_titles() {
-    return {"Line", "Valid", "Format", "Digits", "OPC", "DPC", "SLS", "Prefix", "Target", "Dup", "Issues"};
+    return {"Line", "Valid", "Format", "Digits", "OPC", "DPC", "SLS", "Dup", "Prefix", "Target", "Framing", "Issues"};
 }
 
 std::vector<std::string> record_columns(const AnalysisResult& result, std::size_t record_index) {
@@ -183,7 +195,6 @@ std::vector<std::string> record_columns(const AnalysisResult& result, std::size_
         return cells;
     }
     const GtRecord& rec = result.report.records[record_index];
-    const bool duplicate = record_index < result.duplicate_flags.size() && result.duplicate_flags[record_index];
 
     cells.push_back(std::to_string(rec.line_no));
     cells.push_back(rec.valid ? "yes" : "no");
@@ -192,9 +203,11 @@ std::vector<std::string> record_columns(const AnalysisResult& result, std::size_
     cells.push_back(rec.mtp3.valid ? std::to_string(rec.mtp3.opc) : std::string("-"));
     cells.push_back(rec.mtp3.valid ? std::to_string(rec.mtp3.dpc) : std::string("-"));
     cells.push_back(rec.mtp3.valid ? std::to_string(static_cast<unsigned>(rec.mtp3.sls)) : std::string("-"));
+    cells.push_back(dup_status_name(rec.dup_status));
     cells.push_back(rec.matched ? rec.matched_prefix : std::string("-"));
     cells.push_back(rec.matched ? rec.route_target : std::string("-"));
-    cells.push_back(duplicate ? std::string("yes") : std::string("-"));
+    const std::string framing = framing_cell(rec);
+    cells.push_back(framing.empty() ? std::string("-") : framing);
     const std::string notes = joined_notes(rec);
     cells.push_back(notes.empty() ? std::string("-") : notes);
     return cells;
@@ -208,7 +221,9 @@ std::string kpi_summary(const InspectorStats& stats) {
        << "Matched: " << stats.matched << "\n"
        << "Unmatched: " << stats.unmatched << "\n"
        << "Unique GT digit strings: " << stats.unique_digits << "\n"
-       << "Duplicate hits: " << stats.duplicates << "\n"
+       << "Duplicate hits (repeats): " << stats.duplicates << "\n"
+       << "Duplicate groups: " << stats.duplicate_groups << "\n"
+       << "Rows in duplicate groups: " << stats.duplicate_rows << "\n"
        << "Digit length mean: " << std::fixed << std::setprecision(2) << stats.mean_digit_len << "\n"
        << std::defaultfloat
        << "Digit length min: " << stats.min_digit_len << "\n"

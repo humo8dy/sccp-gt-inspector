@@ -262,6 +262,7 @@ void test_analysis_rejects_bad_input() {
         {"bad diagram style", "hex=02+48&mermaid_style=pie"},
         {"bad prefix row", "hex=02+48&prefix=999%2CA%0A99x%2CB"},
         {"bad percent encoding", "hex=02%ZZ"},
+        {"bad framing", "hex=02+48&framing=bogus"},
     };
     for (const Case& c : cases) {
         const HttpResponse res = handle_request(post_request(c.body), state);
@@ -293,6 +294,34 @@ void test_json_and_serialization() {
     EXPECT_TRUE(wire.size() >= 2 && wire.compare(wire.size() - 2, 2, "hi") == 0);
 }
 
+
+void test_framing_field_and_duplicate_status() {
+    GuiState state = make_state(false);
+
+    HttpResponse raw = handle_request(post_request("hex=12+06+00+12+08+99+09+10+21+32+43&framing=raw"), state);
+    EXPECT_TRUE(raw.status == 200);
+    EXPECT_TRUE(raw.body.find("\"framing_used\": \"raw\"") != kNpos);
+    EXPECT_TRUE(raw.body.find("\"framing\": {\"mode\": \"raw\"}") != kNpos);
+    EXPECT_TRUE(raw.body.find("\"digits\": \"999001122334\"") != kNpos);
+
+    HttpResponse itu = handle_request(post_request("hex=12+06&framing=mtp3-itu"), state);
+    EXPECT_TRUE(itu.status == 200);
+    EXPECT_TRUE(itu.body.find("\"framing_issues\": [\"record too short") != kNpos);
+
+    // Older clients send mtp3=off: legacy framing.
+    HttpResponse legacy = handle_request(post_request("hex=12+06+00+12+08+99+09+10+21+32+43&mtp3=off"), state);
+    EXPECT_TRUE(legacy.status == 200 && legacy.body.find("\"framing_used\": \"legacy\"") != kNpos);
+
+    // Two identical GTs: the first is First, the second Repeat, and the rows count is 2.
+    HttpResponse dup = handle_request(
+        post_request("hex=12+06+00+12+08+99+09+10+21+32+43%0A12+06+00+12+08+99+09+10+21+32+43&framing=raw"), state);
+    EXPECT_TRUE(dup.status == 200);
+    EXPECT_TRUE(dup.body.find("\"dup_status\": \"first\"") != kNpos);
+    EXPECT_TRUE(dup.body.find("\"dup_status\": \"repeat\"") != kNpos);
+    EXPECT_TRUE(dup.body.find("\"duplicate_rows\": 2") != kNpos);
+    EXPECT_TRUE(dup.body.find("\"tool\": {\"name\": \"sccp-gt-inspector\", \"version\": \"1.0.1\"}") != kNpos);
+}
+
 }  // namespace
 
 int main() {
@@ -304,6 +333,7 @@ int main() {
     test_analysis_results_match_core();
     test_analysis_rejects_bad_input();
     test_json_and_serialization();
+    test_framing_field_and_duplicate_status();
 
     std::cout << g_checks << " GUI checks, " << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;
