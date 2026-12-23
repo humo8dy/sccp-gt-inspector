@@ -30,12 +30,12 @@ A visual overview of the C++17 SCCP Global Title Inspector: the parsing pipeline
 
 The front ends share the same C++17 parsing and audit logic:
 
-- **\`gt_inspector\`** normalizes hex input, applies exact header offsets and framing, reads optional MTP3 routing labels, then validates SCCP / GT fields and BCD digits.
-- **\`gt_analysis\`** applies longest-prefix routing and groups valid records by decoded GT digits. It separately reports repeated OPC/DPC routes and reverse-route ping-pong findings.
-- **\`gt_export\`** renders the same report model as terminal tables, Markdown, Mermaid flowcharts and sequence diagrams, JSON, and CSV.
-- **\`gt_model\`** is the portable model adapter used by the graphical front ends and tests. It invokes the shared report pipeline and exposes KPIs, filters, and record cells; it is not a second parser.
+- **`gt_inspector`** normalizes hex input, applies exact header offsets and framing, reads optional MTP3 routing labels, then validates SCCP / GT fields and BCD digits.
+- **`gt_analysis`** applies longest-prefix routing and groups valid records by decoded GT digits. It separately reports repeated OPC/DPC routes and reverse-route ping-pong findings.
+- **`gt_export`** renders the same report model as terminal tables, Markdown, Mermaid flowcharts and sequence diagrams, JSON, and CSV.
+- **`gt_model`** is the portable model adapter used by the graphical front ends and tests. It invokes the shared report pipeline and exposes KPIs, filters, and record cells; it is not a second parser.
 
-The Linux CLI uses the core APIs directly. The optional localhost web GUI and native Win32 GUI use the portable model layer, which delegates to that same core. The browser GUI is loopback-only (\`127.0.0.1\`).
+The Linux CLI uses the core APIs directly. The optional localhost web GUI and native Win32 GUI use the portable model layer, which delegates to that same core. The browser GUI is loopback-only (`127.0.0.1`).
 
 ## Visual walkthrough
 
@@ -115,19 +115,19 @@ Route findings: 2
 
 ### Example report table
 
-The following excerpt uses the synthetic GT \`999001122334\`. Duplicate status is assigned to valid records by decoded GT digits, while route findings add the OPC/DPC context.
+The following excerpt uses the synthetic GT `999001122334`. Duplicate status is assigned to valid records by decoded GT digits, while route findings add the OPC/DPC context.
 
 | Synthetic record | GT digits | Duplicate status | OPC → DPC | Prefix target |
 | --- | --- | --- | --- | --- |
-| R1 | \`999001122334\` | \`first\` | \`1025 → 2050\` | \`ROUTE-CHARLIE\` |
-| R6 | \`999001122334\` | \`repeat\` | \`1025 → 2050\` | \`ROUTE-CHARLIE\` |
-| R7 | \`999001122334\` | \`repeat\` | \`2050 → 1025\` | \`ROUTE-CHARLIE\` |
+| R1 | `999001122334` | `first` | `1025 → 2050` | `ROUTE-CHARLIE` |
+| R6 | `999001122334` | `repeat` | `1025 → 2050` | `ROUTE-CHARLIE` |
+| R7 | `999001122334` | `repeat` | `2050 → 1025` | `ROUTE-CHARLIE` |
 
 ## Mermaid: from decoded GT to route finding
 
 This flowchart is a compact example of the report relationship between decoding, longest-prefix matching, duplicate grouping, and route-pair review.
 
-\`\`\`mermaid
+```mermaid
 flowchart LR
     IN["Synthetic input<br/>GT 999001122334"] --> DEC["SCCP / BCD validation"]
     DEC --> PFX["Longest prefix<br/>99900"]
@@ -136,13 +136,13 @@ flowchart LR
     DUP --> ROUTE["OPC/DPC audit"]
     ROUTE --> LOOP["1025 → 2050<br/>2050 → 1025"]
     LOOP --> FIND["Ping-pong finding<br/>possible loop"]
-\`\`\`
+```
 
 ## Mermaid: sequence view of a synthetic ping-pong pair
 
 The same synthetic GT is observed across a forward and reverse OPC/DPC pair. A reverse pair is surfaced as a possible loop finding; it is an audit observation, not proof of a live network fault.
 
-\`\`\`mermaid
+```mermaid
 sequenceDiagram
     participant S as Synthetic SCCP Source
     participant I as GT Inspector
@@ -154,22 +154,22 @@ sequenceDiagram
     S->>I: Same GT / OPC 2050 / DPC 1025
     I->>I: Compare reverse OPC/DPC pair
     I-->>S: Ping-pong finding — possible loop
-\`\`\`
+```
 
 ## Before vs. after the v1.0.1 audit
 
 | Audit area | Earlier behavior / gap | v1.0.1 behavior |
 | --- | --- | --- |
-| Header offsets and framing bounds | Odd nibble offsets were truncated to whole bytes. A zero offset with legacy MTP3 extraction could also be described as a routing-label warning. | \`--offset-nibbles N\` skips exactly N nibbles; \`--strict\` rejects odd alignment. Offset overruns and truncated explicit MTP3 labels are framing issues, while a short legacy skipped header is an informational framing note and SCCP decoding continues at the selected offset. |
-| BCD parity and digit diagnostics | Trailing \`0xFF\` padding could be mistaken for an invalid filler nibble. | Trailing \`0xFF\` octets are counted as padding and reported as warnings. A misplaced \`F\` filler, NAI odd/even mismatch, encoding-scheme parity mismatch, or more than 15 decoded digits is an invalid-record issue. Unsupported parity encoding schemes and non-decimal TBCD symbols are warnings. |
-| Duplicate and ping-pong visibility | Duplicate counters and per-row duplicate flags could disagree because they were derived from different route-based rules. | Valid records are grouped once by decoded GT digits and classified \`unique\`, \`first\`, or \`repeat\`. Same-route duplicates and forward/reverse OPC/DPC ping-pong findings are reported as a separate route-detail layer. |
+| Header offsets and framing bounds | Odd nibble offsets were truncated to whole bytes. A zero offset with legacy MTP3 extraction could also be described as a routing-label warning. | `--offset-nibbles N` skips exactly N nibbles; `--strict` rejects odd alignment. Offset overruns and truncated explicit MTP3 labels are framing issues, while a short legacy skipped header is an informational framing note and SCCP decoding continues at the selected offset. |
+| BCD parity and digit diagnostics | Trailing `0xFF` padding could be mistaken for an invalid filler nibble. | Trailing `0xFF` octets are counted as padding and reported as warnings. A misplaced `F` filler, NAI odd/even mismatch, encoding-scheme parity mismatch, or more than 15 decoded digits is an invalid-record issue. Unsupported parity encoding schemes and non-decimal TBCD symbols are warnings. |
+| Duplicate and ping-pong visibility | Duplicate counters and per-row duplicate flags could disagree because they were derived from different route-based rules. | Valid records are grouped once by decoded GT digits and classified `unique`, `first`, or `repeat`. Same-route duplicates and forward/reverse OPC/DPC ping-pong findings are reported as a separate route-detail layer. |
 
 ## Release and data boundaries
 
-- Source: [\`main\` branch](https://github.com/humo8dy/sccp-gt-inspector/tree/main)
-- Release: [\`v1.0.1\`](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.1)
+- Source: [`main` branch](https://github.com/humo8dy/sccp-gt-inspector/tree/main)
+- Release: [`v1.0.1`](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.1)
 - Documentation: [README build and usage instructions](../README.md) and [Release notes](../CHANGELOG.md)
 
-> **Synthetic fixtures only.** Every record and Global Title in \`data/sample_gt.txt\`, \`data/sample_prefixes.csv\`, the mockups, and the Mermaid examples is synthetic. The project does not include real subscriber identifiers, production Global Titles, operator routing plans, or live network captures. The tool does not anonymize or redact arbitrary input; use synthetic or properly sanitized data only.
+> **Synthetic fixtures only.** Every record and Global Title in `data/sample_gt.txt`, `data/sample_prefixes.csv`, the mockups, and the Mermaid examples is synthetic. The project does not include real subscriber identifiers, production Global Titles, operator routing plans, or live network captures. The tool does not anonymize or redact arbitrary input; use synthetic or properly sanitized data only.
 
 The visual layer is documentation and static SVG artwork. It adds no runtime dependency, generated executable, archive, captured traffic, or live network information.
