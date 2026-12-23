@@ -1,15 +1,16 @@
 # CMakeLists.txt for sccp-gt-inspector
 #
 # Targets
-#   sccp_core          portable parsing, analysis, reports and the model layer (static library)
+#   sccp_core          portable parsing, analysis, reports and model layer (static library)
 #   sccp-gt-inspector  console CLI (all platforms)
-#   test_runner        core unit tests
-#   test_model         model layer unit tests
+#   test_runner        core tests (CTest name: core_tests)
+#   test_model         portable model tests (CTest name: model_tests)
 #   sccp-gt-win32      native Win32 GUI, Windows only (MSVC or MinGW-w64)
 #
-# Linux: builds the core, the CLI and the tests. The Linux Makefile remains the
-#        primary Linux build; this file is an alternative.
-# Windows: also builds sccp-gt-win32.exe, the native Win32 GUI.
+# CMake / CTest builds the CLI and portable tests on supported host platforms.
+# On Windows it can also build sccp-gt-win32.exe when SCCP_BUILD_WIN32_GUI is ON.
+# The optional 127.0.0.1 web GUI and its request-layer tests are Makefile-only
+# targets (make gui and make gui-test); they are not CMake targets.
 
 cmake_minimum_required(VERSION 3.16)
 
