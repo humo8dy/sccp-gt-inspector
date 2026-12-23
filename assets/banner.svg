@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="660" viewBox="0 0 1600 660" role="img" aria-labelledby="banner-title banner-desc">
+  <title id="banner-title">sccp-gt-inspector v1.0.1 — visual pipeline</title>
+  <desc id="banner-desc">A four-stage pipeline from hexadecimal input and header offsets through BCD and SCCP Global Title decoding, prefix routing and loop audit, to Markdown and Mermaid reports. Below it are the Linux CLI, optional localhost web GUI, and native Win32 GUI targets.</desc>
+  <defs>
+    <linearGradient id="banner-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1114"/>
+      <stop offset=".58" stop-color="#101B1D"/>
+      <stop offset="1" stop-color="#102622"/>
+    </linearGradient>
+    <linearGradient id="banner-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#28D6A5"/>
+      <stop offset="1" stop-color="#118C83"/>
+    </linearGradient>
+    <linearGradient id="banner-amber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F8CB72"/>
+      <stop offset="1" stop-color="#E39A3A"/>
+    </linearGradient>
+    <marker id="banner-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#48D8B1"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="660" rx="28" fill="url(#banner-bg)"/>
+  <rect x="1" y="1" width="1598" height="658" rx="27" fill="none" stroke="#29413F" stroke-width="2"/>
+  <path d="M0 145 H1600" stroke="#263C3B" stroke-width="1"/>
+  <circle cx="1470" cy="60" r="150" fill="#1B5749" opacity=".15"/>
+  <circle cx="1530" cy="5" r="88" fill="#F2B552" opacity=".08"/>
+
+  <!-- Compact routing emblem -->
+  <g transform="translate(72 38)">
+    <rect width="78" height="78" rx="22" fill="#102824" stroke="#2CCFA5" stroke-width="2"/>
+    <path d="M39 39 L17 19 M39 39 L61 19 M39 39 L17 59 M39 39 L61 59"
+          fill="none" stroke="#2CCFA5" stroke-width="4" stroke-linecap="round"/>
+    <polygon points="39,22 54,31 54,48 39,57 24,48 24,31" fill="#0B1516" stroke="#F0B34F" stroke-width="2.5"/>
+    <circle cx="39" cy="39.5" r="6.5" fill="#2CCFA5"/>
+    <circle cx="17" cy="19" r="5" fill="#EFB34E"/>
+    <circle cx="61" cy="19" r="5" fill="#EFB34E"/>
+    <circle cx="17" cy="59" r="5" fill="#EFB34E"/>
+    <circle cx="61" cy="59" r="5" fill="#EFB34E"/>
+  </g>
+
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <text x="180" y="72" fill="#F4F8F6" font-size="39" font-weight="800" letter-spacing=".4">sccp-gt-inspector</text>
+    <text x="182" y="108" fill="#A8BFBA" font-size="17" font-weight="500">C++17 • SS7 / SCCP Global Title analysis • release v1.0.1</text>
+    <rect x="1322" y="48" width="204" height="40" rx="20" fill="#152B25" stroke="#DCA64B" stroke-width="1.5"/>
+    <circle cx="1346" cy="68" r="5" fill="#F0B34F"/>
+    <text x="1362" y="74" fill="#F7D89F" font-size="14" font-weight="800" letter-spacing="1.3">V1.0.1 RELEASE</text>
+
+    <text x="72" y="184" fill="#70E1BF" font-size="13" font-weight="800" letter-spacing="2.2">THE ANALYSIS PIPELINE</text>
+  </g>
+
+  <!-- Pipeline cards -->
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <g>
+      <rect x="72" y="208" width="330" height="174" rx="18" fill="#111C20" stroke="#33504D" stroke-width="1.5"/>
+      <rect x="72" y="208" width="330" height="5" rx="2.5" fill="#28C99D"/>
+      <text x="96" y="246" fill="#7DE4C5" font-size="12" font-weight="800" letter-spacing="1.8">01 / INPUT &amp; FRAMING</text>
+      <text x="96" y="292" fill="#F2F7F5" font-size="25" font-weight="800">Hex / Offset</text>
+      <text x="96" y="326" fill="#AFC2BE" font-size="15">Byte and nibble slicing</text>
+      <text x="96" y="350" fill="#AFC2BE" font-size="15">Legacy • raw • MTP3 framing</text>
+    </g>
+
+    <path d="M410 294 H438" fill="none" stroke="#48D8B1" stroke-width="3" marker-end="url(#banner-arrow)"/>
+
+    <g>
+      <rect x="450" y="208" width="330" height="174" rx="18" fill="#111C20" stroke="#33504D" stroke-width="1.5"/>
+      <rect x="450" y="208" width="330" height="5" rx="2.5" fill="#28C99D"/>
+      <text x="474" y="246" fill="#7DE4C5" font-size="12" font-weight="800" letter-spacing="1.8">02 / SHARED PARSER</text>
+      <text x="474" y="292" fill="#F2F7F5" font-size="25" font-weight="800">BCD &amp; GT Decoder</text>
+      <text x="474" y="326" fill="#AFC2BE" font-size="15">SCCP AI • GTI 1–4 • Q.713</text>
+      <text x="474" y="350" fill="#AFC2BE" font-size="15">Digit length and parity checks</text>
+    </g>
+
+    <path d="M788 294 H816" fill="none" stroke="#48D8B1" stroke-width="3" marker-end="url(#banner-arrow)"/>
+
+    <g>
+      <rect x="828" y="208" width="330" height="174" rx="18" fill="#111C20" stroke="#33504D" stroke-width="1.5"/>
+      <rect x="828" y="208" width="330" height="5" rx="2.5" fill="#28C99D"/>
+      <text x="852" y="246" fill="#7DE4C5" font-size="12" font-weight="800" letter-spacing="1.8">03 / ANALYSIS</text>
+      <text x="852" y="286" fill="#F2F7F5" font-size="22" font-weight="800">Prefix Routing</text>
+      <text x="852" y="313" fill="#F2F7F5" font-size="22" font-weight="800">&amp; Loop Audit</text>
+      <text x="852" y="350" fill="#AFC2BE" font-size="15">Longest prefix • duplicates • OPC/DPC</text>
+    </g>
+
+    <path d="M1166 294 H1194" fill="none" stroke="#48D8B1" stroke-width="3" marker-end="url(#banner-arrow)"/>
+
+    <g>
+      <rect x="1206" y="208" width="322" height="174" rx="18" fill="#111C20" stroke="#5D5135" stroke-width="1.5"/>
+      <rect x="1206" y="208" width="322" height="5" rx="2.5" fill="url(#banner-amber)"/>
+      <text x="1230" y="246" fill="#F4C979" font-size="12" font-weight="800" letter-spacing="1.8">04 / REPORTS</text>
+      <text x="1230" y="292" fill="#F2F7F5" font-size="25" font-weight="800">Markdown / Mermaid</text>
+      <text x="1230" y="326" fill="#AFC2BE" font-size="15">flowchart LR • sequenceDiagram</text>
+      <text x="1230" y="350" fill="#AFC2BE" font-size="15">Terminal table • JSON • CSV</text>
+    </g>
+  </g>
+
+  <!-- Front-end targets -->
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <text x="72" y="436" fill="#70E1BF" font-size="13" font-weight="800" letter-spacing="2.2">THREE FRONT ENDS / ONE SHARED C++17 CORE</text>
+
+    <g>
+      <rect x="72" y="458" width="466" height="112" rx="16" fill="#14221F" stroke="#278C70" stroke-width="1.5"/>
+      <circle cx="108" cy="514" r="12" fill="#28D6A5"/>
+      <path d="M101 514 H115 M108 507 V521" stroke="#092019" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="136" y="506" fill="#F2F7F5" font-size="23" font-weight="800">Linux CLI</text>
+      <text x="136" y="535" fill="#AFC2BE" font-size="14">Batch analysis + interactive menu</text>
+    </g>
+
+    <g>
+      <rect x="567" y="458" width="466" height="112" rx="16" fill="#14221F" stroke="#278C70" stroke-width="1.5"/>
+      <circle cx="603" cy="514" r="12" fill="#28D6A5"/>
+      <path d="M595 514 H611 M603 506 V522" stroke="#092019" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="631" y="506" fill="#F2F7F5" font-size="23" font-weight="800">Optional Localhost GUI</text>
+      <text x="631" y="535" fill="#AFC2BE" font-size="14">Browser interface • 127.0.0.1 only</text>
+    </g>
+
+    <g>
+      <rect x="1062" y="458" width="466" height="112" rx="16" fill="#272219" stroke="#A77A35" stroke-width="1.5"/>
+      <circle cx="1098" cy="514" r="12" fill="#F0B34F"/>
+      <path d="M1091 514 H1105 M1098 507 V521" stroke="#2A2112" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="1126" y="506" fill="#F7F4ED" font-size="23" font-weight="800">Native Win32 GUI</text>
+      <text x="1126" y="535" fill="#C9BFA9" font-size="14">Windows desktop • version 1.0.1</text>
+    </g>
+
+    <text x="72" y="620" fill="#94AAA6" font-size="14">Designed for synthetic and sanitized records. No live operator or subscriber data is included in the showcase.</text>
+    <text x="1528" y="620" fill="#6FCFB0" font-size="13" font-weight="700" text-anchor="end">HUSSAIN MOHAMED • HUMO8DY</text>
+  </g>
+</svg>
