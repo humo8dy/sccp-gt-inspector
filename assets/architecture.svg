@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960" role="img" aria-labelledby="architecture-title architecture-desc">
+  <title id="architecture-title">sccp-gt-inspector shared C++17 architecture</title>
+  <desc id="architecture-desc">The Linux CLI uses the shared parser and analysis pipeline directly. The optional localhost web GUI and native Win32 GUI use the portable gt_model adapter, which delegates to the same gt_inspector, gt_analysis, and gt_export components. There is no duplicated parser logic.</desc>
+  <defs>
+    <linearGradient id="arch-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1114"/>
+      <stop offset="1" stop-color="#101F20"/>
+    </linearGradient>
+    <linearGradient id="arch-green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A4037"/>
+      <stop offset="1" stop-color="#102521"/>
+    </linearGradient>
+    <linearGradient id="arch-card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172326"/>
+      <stop offset="1" stop-color="#121B1E"/>
+    </linearGradient>
+    <marker id="arch-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#39D5AA"/>
+    </marker>
+    <marker id="arch-arrow-amber" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#E9B253"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="960" rx="28" fill="url(#arch-bg)"/>
+  <rect x="1" y="1" width="1598" height="958" rx="27" fill="none" stroke="#2B4340" stroke-width="2"/>
+  <circle cx="1470" cy="100" r="205" fill="#1E6B55" opacity=".10"/>
+  <circle cx="105" cy="860" r="180" fill="#D99D43" opacity=".05"/>
+
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <text x="72" y="78" fill="#7DE2C2" font-size="14" font-weight="800" letter-spacing="2.4">SYSTEM ARCHITECTURE</text>
+    <text x="72" y="132" fill="#F2F7F5" font-size="38" font-weight="800">One shared C++17 analysis core</text>
+    <text x="74" y="166" fill="#AFC2BE" font-size="17">Three front ends. One parsing and audit pipeline. No duplicated decoder.</text>
+
+    <!-- Shared core container -->
+    <rect x="410" y="205" width="1120" height="660" rx="24" fill="#0D1719" stroke="#3E6258" stroke-width="2"/>
+    <rect x="434" y="222" width="250" height="34" rx="17" fill="#16342B" stroke="#2AA982" stroke-width="1"/>
+    <text x="559" y="244" fill="#8CE9C9" font-size="13" font-weight="800" text-anchor="middle" letter-spacing="1.4">SHARED C++17 CORE</text>
+
+    <!-- Front-end cards -->
+    <g>
+      <rect x="66" y="264" width="280" height="132" rx="18" fill="#15231F" stroke="#2C9D78" stroke-width="1.8"/>
+      <circle cx="101" cy="305" r="12" fill="#2DD3A5"/>
+      <path d="M94 305 H108 M101 298 V312" stroke="#0A1B16" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="128" y="310" fill="#F2F7F5" font-size="21" font-weight="800">Linux CLI</text>
+      <text x="92" y="348" fill="#B5C8C2" font-size="14">Batch + interactive menu</text>
+      <text x="92" y="371" fill="#79DAB9" font-size="12" font-weight="700">DIRECT CORE API</text>
+    </g>
+
+    <g>
+      <rect x="66" y="464" width="280" height="132" rx="18" fill="#15231F" stroke="#2C9D78" stroke-width="1.8"/>
+      <circle cx="101" cy="505" r="12" fill="#2DD3A5"/>
+      <path d="M94 505 H108 M101 498 V512" stroke="#0A1B16" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="128" y="510" fill="#F2F7F5" font-size="20" font-weight="800">Localhost Web GUI</text>
+      <text x="92" y="548" fill="#B5C8C2" font-size="14">Optional browser front end</text>
+      <text x="92" y="571" fill="#79DAB9" font-size="12" font-weight="700">USES gt_model</text>
+    </g>
+
+    <g>
+      <rect x="66" y="664" width="280" height="132" rx="18" fill="#292319" stroke="#B1843E" stroke-width="1.8"/>
+      <circle cx="101" cy="705" r="12" fill="#F0B54F"/>
+      <path d="M94 705 H108 M101 698 V712" stroke="#261D10" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="128" y="710" fill="#F7F4ED" font-size="20" font-weight="800">Native Win32 GUI</text>
+      <text x="92" y="748" fill="#D0C5AD" font-size="14">Windows desktop front end</text>
+      <text x="92" y="771" fill="#F0C36F" font-size="12" font-weight="700">USES gt_model</text>
+    </g>
+
+    <!-- Adapter and core modules -->
+    <g>
+      <rect x="468" y="300" width="370" height="168" rx="18" fill="url(#arch-green)" stroke="#31C99C" stroke-width="2"/>
+      <text x="494" y="340" fill="#83E7C4" font-size="13" font-weight="800" letter-spacing="1.8">UI ADAPTER LAYER</text>
+      <text x="494" y="382" fill="#F2F7F5" font-size="31" font-weight="800">gt_model</text>
+      <text x="494" y="414" fill="#B8D5CC" font-size="15">Portable analysis requests • KPI text</text>
+      <text x="494" y="439" fill="#B8D5CC" font-size="15">Record filters • table cell models</text>
+    </g>
+
+    <g>
+      <rect x="914" y="300" width="550" height="168" rx="18" fill="url(#arch-card)" stroke="#36CFA5" stroke-width="2"/>
+      <rect x="914" y="300" width="7" height="168" rx="3.5" fill="#31D3A6"/>
+      <text x="946" y="340" fill="#83E7C4" font-size="13" font-weight="800" letter-spacing="1.8">01 / PARSING &amp; VALIDATION</text>
+      <text x="946" y="382" fill="#F2F7F5" font-size="31" font-weight="800">gt_inspector</text>
+      <text x="946" y="414" fill="#B8C8C4" font-size="15">Hex normalization • offsets • framing • MTP3</text>
+      <text x="946" y="439" fill="#B8C8C4" font-size="15">SCCP / GTI • BCD digits • bounds and parity</text>
+    </g>
+
+    <g>
+      <rect x="468" y="570" width="450" height="188" rx="18" fill="url(#arch-card)" stroke="#2B9E89" stroke-width="2"/>
+      <rect x="468" y="570" width="7" height="188" rx="3.5" fill="#1EAA98"/>
+      <text x="500" y="610" fill="#83E7C4" font-size="13" font-weight="800" letter-spacing="1.8">02 / ROUTING &amp; AUDIT</text>
+      <text x="500" y="653" fill="#F2F7F5" font-size="31" font-weight="800">gt_analysis</text>
+      <text x="500" y="687" fill="#B8C8C4" font-size="15">Longest-prefix matching</text>
+      <text x="500" y="712" fill="#B8C8C4" font-size="15">Valid-only duplicate groups • OPC/DPC</text>
+      <text x="500" y="737" fill="#B8C8C4" font-size="15">Reverse-route / ping-pong findings</text>
+    </g>
+
+    <g>
+      <rect x="1000" y="570" width="464" height="188" rx="18" fill="#272319" stroke="#B1843E" stroke-width="2"/>
+      <rect x="1000" y="570" width="7" height="188" rx="3.5" fill="#E8B04C"/>
+      <text x="1032" y="610" fill="#F0C36F" font-size="13" font-weight="800" letter-spacing="1.8">03 / REPORTING &amp; OUTPUT</text>
+      <text x="1032" y="653" fill="#F7F4ED" font-size="31" font-weight="800">gt_export</text>
+      <text x="1032" y="687" fill="#D0C5AD" font-size="15">Deterministic terminal table • Markdown</text>
+      <text x="1032" y="712" fill="#D0C5AD" font-size="15">Mermaid flowchart / sequence diagram</text>
+      <text x="1032" y="737" fill="#D0C5AD" font-size="15">JSON • CSV</text>
+    </g>
+
+    <!-- Main pipeline arrows -->
+    <path d="M838 384 H902" fill="none" stroke="#39D5AA" stroke-width="4" stroke-linecap="round" marker-end="url(#arch-arrow)"/>
+    <path d="M1189 468 V510 H694 V560" fill="none" stroke="#39D5AA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arch-arrow)"/>
+    <path d="M918 664 H988" fill="none" stroke="#E9B253" stroke-width="4" stroke-linecap="round" marker-end="url(#arch-arrow-amber)"/>
+
+    <!-- Front-end integration connectors -->
+    <path d="M346 330 H390 V384 H904" fill="none" stroke="#39D5AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arch-arrow)"/>
+    <path d="M346 530 H414 V384 H458" fill="none" stroke="#39D5AA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arch-arrow)"/>
+    <path d="M346 730 H390 V420 H458" fill="none" stroke="#E9B253" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arch-arrow-amber)"/>
+
+    <text x="72" y="884" fill="#A9BDB8" font-size="14">The GUI model delegates to the same report pipeline; parsing and analysis logic live in the shared core.</text>
+    <text x="1528" y="884" fill="#6FCFB0" font-size="13" font-weight="700" text-anchor="end">SYNTHETIC / SANITIZED INPUTS ONLY</text>
+  </g>
+</svg>
