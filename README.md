@@ -53,14 +53,14 @@ src/gt_model.cpp            portable model: analysis pipeline, filters, record c
 src/win32/win32_main.cpp     native Win32 window, controls, layout and dialogs (Windows only)
 src/win32/win32_text.cpp     UTF-8/UTF-16 conversion, file and clipboard helpers (Windows only)
 src/win32/sccp-gt-win32.rc  resource script embedding the manifest (Windows only)
-tests/test_runner.cpp      dependency-free unit tests (142 checks)
+tests/test_runner.cpp      dependency-free core unit tests
 tests/test_gui.cpp         GUI request-layer tests (make gui-test)
 tests/test_model.cpp        model layer tests (make model-test)
 CMakeLists.txt              alternative build: CLI, tests, and the Win32 GUI on Windows
 cmake/toolchains/          MinGW-w64 cross-compile toolchain file
 data/sample_gt.txt         synthetic GT dump with valid, duplicate, and invalid records
 data/sample_prefixes.csv   synthetic longest-prefix table
-Makefile                   all, test, demo, install, clean
+Makefile                   CLI, core/model/web-GUI tests, demo, install, clean
 ```
 
 ## Build, test, and run
@@ -69,43 +69,45 @@ Makefile                   all, test, demo, install, clean
 
 The Makefile is the primary Linux build. Run these targets from the repository root:
 
-\`\`\`sh
+```sh
 make -j"$(nproc)"       # build build/sccp-gt-inspector
 make test               # core parser / analysis / export tests
 make model-test         # portable GUI model tests
 make gui-test           # optional localhost GUI request-layer tests
 make demo               # run the synthetic sample batch
 make gui                # build build/sccp-gt-gui; does not start it
-\`\`\`
+```
 
-Start the optional web GUI separately with \`./build/sccp-gt-gui\`. The \`gui\` target is not part of \`make\` / \`make all\`. The \`install\` target installs only the CLI to \`$(PREFIX)/bin\` (default \`/usr/local/bin\`); \`DESTDIR\` is supported. \`make clean\` removes the Makefile's \`build/\` directory.
+Start the optional web GUI separately with `./build/sccp-gt-gui`. The `gui` target is not part of `make` / `make all`. The `install` target installs only the CLI to `$(PREFIX)/bin` (default `/usr/local/bin`); `DESTDIR` is supported. `make clean` removes the Makefile's `build/` directory.
 
 ### Portable CMake build and CTest
 
 CMake is an alternative build for the CLI and portable tests:
 
-\`\`\`sh
+```sh
 cmake -S . -B build-cmake -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cmake -j"$(nproc)"
-ctest --test-dir build-cmake --output-on-failure
-\`\`\`
+cd build-cmake
+ctest --output-on-failure
+cd ..
+```
 
-The default CMake build creates \`sccp-gt-inspector\`, \`test_runner\`, and \`test_model\`. CTest registers \`core_tests\` and \`model_tests\`. The localhost web GUI and its request-layer test are Makefile-only targets (\`make gui\` and \`make gui-test\)); CMake does not create \`sccp-gt-gui\`.
+The default CMake build creates `sccp-gt-inspector`, `test_runner`, and `test_model`. CTest registers `core_tests` and `model_tests`. The localhost web GUI and its request-layer test are Makefile-only targets (`make gui` and `make gui-test\)); CMake does not create `sccp-gt-gui`.
 
-On a native Windows build, use \`ctest -C Release --output-on-failure\` after building the Release configuration. Cross-compiled Windows test executables cannot be run directly on Linux; run CTest on Windows or in a suitable Windows execution environment.
+On a native Windows build, use `ctest -C Release --output-on-failure` after building the Release configuration. Cross-compiled Windows test executables cannot be run directly on Linux; run CTest on Windows or in a suitable Windows execution environment.
 
 ### Build target map
 
 | Command / target | Result |
 | --- | --- |
-| \`make\` / \`make all\` | Linux CLI: \`build/sccp-gt-inspector\` |
-| \`make test\` | Core test runner: \`build/test_runner\` |
-| \`make model-test\` | Portable model tests: \`build/test_model\` |
-| \`make gui\` | Optional loopback web GUI: \`build/sccp-gt-gui\` |
-| \`make gui-test\` | GUI request-layer tests: \`build/test_gui\` |
-| \`make demo\` | Runs the built CLI against synthetic sample data |
-| CMake \`ctest\` | Runs \`core_tests\` and \`model_tests\` |
-| CMake on Windows | Also provides the native \`sccp-gt-win32\` GUI target when enabled |
+| `make` / `make all` | Linux CLI: `build/sccp-gt-inspector` |
+| `make test` | Core test runner: `build/test_runner` |
+| `make model-test` | Portable model tests: `build/test_model` |
+| `make gui` | Optional loopback web GUI: `build/sccp-gt-gui` |
+| `make gui-test` | GUI request-layer tests: `build/test_gui` |
+| `make demo` | Runs the built CLI against synthetic sample data |
+| CMake `ctest` | Runs `core_tests` and `model_tests` |
+| CMake on Windows | Also provides the native `sccp-gt-win32` GUI target when enabled |
 
 ## Architecture
 
@@ -130,38 +132,38 @@ Header offsets are applied to each normalized hexadecimal record before SCCP dec
 
 | Option | Exact meaning |
 | --- | --- |
-| \`--offset-bytes N\` | Skip exactly \`N\` whole octets (that is, \`2 × N\` hex nibbles). The next position is byte-aligned. |
-| \`--offset-nibbles N\` | Skip exactly \`N\` hex nibbles. Odd values are not rounded down: the SCCP address begins halfway through an octet in the original dump. |
-| \`--strict\` | Reject a non-byte-aligned (odd) nibble offset. In batch mode, also return exit code \`1\` if any record is invalid. |
+| `--offset-bytes N` | Skip exactly `N` whole octets (that is, `2 × N` hex nibbles). The next position is byte-aligned. |
+| `--offset-nibbles N` | Skip exactly `N` hex nibbles. Odd values are not rounded down: the SCCP address begins halfway through an octet in the original dump. |
+| `--strict` | Reject a non-byte-aligned (odd) nibble offset. In batch mode, also return exit code `1` if any record is invalid. |
 
-Use only one offset option; the CLI rejects a command that supplies both. A byte offset is always byte-aligned. An odd nibble offset is accepted in normal (lenient) mode and adds an informational entry to \`framing_notes\`; it is not, by itself, a GT issue. The remainder after the selected framing must still contain whole SCCP octets. If it contains an odd number of nibbles, the record is invalid and receives a \`framing_issues\` entry. With \`--strict\`, the odd offset is rejected before decoding.
+Use only one offset option; the CLI rejects a command that supplies both. A byte offset is always byte-aligned. An odd nibble offset is accepted in normal (lenient) mode and adds an informational entry to `framing_notes`; it is not, by itself, a GT issue. The remainder after the selected framing must still contain whole SCCP octets. If it contains an odd number of nibbles, the record is invalid and receives a `framing_issues` entry. With `--strict`, the odd offset is rejected before decoding.
 
-\`--strict\` is an offset-alignment rule, not a switch that turns every warning into an error. In batch mode, the CLI exits with code \`1\` when strict mode is enabled and the report contains one or more invalid records. Warnings and framing notes remain non-fatal.
+`--strict` is an offset-alignment rule, not a switch that turns every warning into an error. In batch mode, the CLI exits with code `1` when strict mode is enabled and the report contains one or more invalid records. Warnings and framing notes remain non-fatal.
 
 ### Framing modes and MTP3 label position
 
 A record is interpreted as a skipped prefix followed by an SCCP address, or (in explicit MTP3 modes) a skipped prefix, an MTP3 routing label, and then an SCCP address.
 
-| \`--framing\` mode | Behavior |
+| `--framing` mode | Behavior |
 | --- | --- |
-| \`legacy\` (default) | The offset skips leading bytes. Without \`--extract-mtp3\`, parse SCCP at the offset. With \`--extract-mtp3\`, read the MTP3 label from the beginning of the skipped header, then parse SCCP at the offset. |
-| \`raw\` | Parse an SCCP address immediately after the offset; no MTP3 label is read. |
-| \`mtp3-itu\` | Require a 4-byte ITU routing label immediately after the offset, then parse the SCCP address that follows. |
-| \`mtp3-ansi\` | Require a 7-byte ANSI routing label immediately after the offset, then parse the SCCP address that follows. |
-| \`auto\` | Try raw SCCP first; if it does not decode, try an ITU MTP3 label followed by SCCP. Auto does not try ANSI framing. |
+| `legacy` (default) | The offset skips leading bytes. Without `--extract-mtp3`, parse SCCP at the offset. With `--extract-mtp3`, read the MTP3 label from the beginning of the skipped header, then parse SCCP at the offset. |
+| `raw` | Parse an SCCP address immediately after the offset; no MTP3 label is read. |
+| `mtp3-itu` | Require a 4-byte ITU routing label immediately after the offset, then parse the SCCP address that follows. |
+| `mtp3-ansi` | Require a 7-byte ANSI routing label immediately after the offset, then parse the SCCP address that follows. |
+| `auto` | Try raw SCCP first; if it does not decode, try an ITU MTP3 label followed by SCCP. Auto does not try ANSI framing. |
 
-The legacy extraction switches are \`--extract-mtp3\` and \`--mtp3-variant itu|ansi\`. They apply only with \`--framing legacy\`; the CLI rejects \`--extract-mtp3\` combined with another framing mode. The explicit \`mtp3-itu\` and \`mtp3-ansi\` modes read their own label and do not need \`--extract-mtp3\`.
+The legacy extraction switches are `--extract-mtp3` and `--mtp3-variant itu|ansi`. They apply only with `--framing legacy`; the CLI rejects `--extract-mtp3` combined with another framing mode. The explicit `mtp3-itu` and `mtp3-ansi` modes read their own label and do not need `--extract-mtp3`.
 
 The MTP3 values are partial and inferred. The extractor assumes the label is at the documented position; it does not parse the Service Information Octet or the complete MTP3/MSU frame.
 
 ### Bounds checks and short headers
 
 - An offset beyond the available record length is a framing error. An offset that consumes the complete record also fails because no SCCP address remains.
-- In explicit \`mtp3-itu\` or \`mtp3-ansi\` mode, the complete 4-byte or 7-byte label must be present after the offset. A short label is an invalid record and is listed in \`framing_issues\`.
+- In explicit `mtp3-itu` or `mtp3-ansi` mode, the complete 4-byte or 7-byte label must be present after the offset. A short label is an invalid record and is listed in `framing_issues`.
 - After an explicit MTP3 label is consumed, at least one SCCP octet must remain. SCCP decoding then checks the Address Indicator, any indicated point-code / SSN fields, the GT header required by GTI, and the address digits. Truncated fields are invalid.
-- In \`legacy\` mode with \`--extract-mtp3\`, a skipped header shorter than the selected label (or an offset of zero) produces a \`framing_notes\` entry and no inferred routing context. The parser still attempts SCCP decoding at the selected offset. The short label alone is not a GT issue; the SCCP portion can still be invalid if it is missing or truncated.
+- In `legacy` mode with `--extract-mtp3`, a skipped header shorter than the selected label (or an offset of zero) produces a `framing_notes` entry and no inferred routing context. The parser still attempts SCCP decoding at the selected offset. The short label alone is not a GT issue; the SCCP portion can still be invalid if it is missing or truncated.
 
-Framing failures are stored in \`framing_issues\`; informational framing observations are stored in \`framing_notes\`. SCCP / GT decoding failures are stored in \`issues\`. These categories are kept separate in reports.
+Framing failures are stored in `framing_issues`; informational framing observations are stored in `framing_notes`. SCCP / GT decoding failures are stored in `issues`. These categories are kept separate in reports.
 
 ## GT decoding, BCD parity, and warning interpretation
 
@@ -175,15 +177,15 @@ Framing failures are stored in \`framing_issues\`; informational framing observa
 BCD and validation rules:
 
 - The first digit is stored in the low nibble, followed by the high nibble.
-- A single \`F\` filler nibble is allowed only as the final high nibble; it terminates an odd digit count and is not counted as a digit. An \`F\` nibble anywhere else is a decoding issue and makes the record invalid.
-- Trailing \`0xFF\` octets are treated as padding, ignored for digit decoding, counted in \`padding_octets\`, and reported as a non-fatal warning. If only padding remains and there are no digits, the record is invalid.
+- A single `F` filler nibble is allowed only as the final high nibble; it terminates an odd digit count and is not counted as a digit. An `F` nibble anywhere else is a decoding issue and makes the record invalid.
+- Trailing `0xFF` octets are treated as padding, ignored for digit decoding, counted in `padding_octets`, and reported as a non-fatal warning. If only padding remains and there are no digits, the record is invalid.
 - The E.164 digit-length limit is 15 decoded digits, excluding the filler nibble. More than 15 digits is an issue and makes the record invalid.
 - For GTI 1 / F1 and GTI 4 / F4, the NAI odd/even indicator must agree with the actual number of decoded digits. A mismatch is a GT issue and makes the record invalid.
-- For GTI 3 / F3 and GTI 4 / F4, encoding scheme \`1\` means odd and \`2\` means even. If either value disagrees with the decoded digit count, the record is invalid. Other encoding-scheme values are not interpreted as BCD odd/even: parity is not checked and a warning is emitted.
-- BCD values \`A\` to \`E\` are decoded using the TBCD symbols \`*\`, \`#\`, \`a\`, \`b\`, and \`c\`. Their presence is reported as a warning, not a validation failure.
+- For GTI 3 / F3 and GTI 4 / F4, encoding scheme `1` means odd and `2` means even. If either value disagrees with the decoded digit count, the record is invalid. Other encoding-scheme values are not interpreted as BCD odd/even: parity is not checked and a warning is emitted.
+- BCD values `A` to `E` are decoded using the TBCD symbols `*`, `#`, `a`, `b`, and `c`. Their presence is reported as a warning, not a validation failure.
 - The Address Indicator national-use bit and trailing padding are also reported as warnings; they do not by themselves make a record invalid.
 
-In reports, \`issues\` and \`framing_issues\` indicate invalid input / records. \`warnings\` and \`framing_notes\` are non-fatal observations. A parity or 15-digit-length mismatch is an issue; trailing padding, non-decimal TBCD symbols, an unsupported non-parity encoding scheme, and the Address Indicator national-use bit are warnings.
+In reports, `issues` and `framing_issues` indicate invalid input / records. `warnings` and `framing_notes` are non-fatal observations. A parity or 15-digit-length mismatch is an issue; trailing padding, non-decimal TBCD symbols, an unsupported non-parity encoding scheme, and the Address Indicator national-use bit are warnings.
 
 ## Duplicates (version 1.0.1)
 
@@ -205,86 +207,86 @@ Route findings (the same GT on the same OPC/DPC pair, or a ping-pong pair) are a
 
 Build the Linux CLI first:
 
-\`\`\`sh
+```sh
 make
-\`\`\`
+```
 
 ### Batch CLI: terminal table, JSON, CSV, and Markdown
 
 The bundled input and prefix table are synthetic examples. This invocation uses the 4-byte ITU label at the start of the skipped header and prints the aligned terminal table:
 
-\`\`\`sh
-./build/sccp-gt-inspector \\
-  --file data/sample_gt.txt \\
-  --offset-bytes 4 --extract-mtp3 --mtp3-variant itu \\
+```sh
+./build/sccp-gt-inspector \
+  --file data/sample_gt.txt \
+  --offset-bytes 4 --extract-mtp3 --mtp3-variant itu \
   --prefixes data/sample_prefixes.csv --format table
-\`\`\`
+```
 
 Write JSON to a file:
 
-\`\`\`sh
-./build/sccp-gt-inspector \\
-  --file data/sample_gt.txt --offset-bytes 4 --extract-mtp3 \\
-  --prefixes data/sample_prefixes.csv \\
+```sh
+./build/sccp-gt-inspector \
+  --file data/sample_gt.txt --offset-bytes 4 --extract-mtp3 \
+  --prefixes data/sample_prefixes.csv \
   --format json --output build/sample.json
-\`\`\`
+```
 
-Write CSV and a full Markdown report in the same run. The Markdown report includes both the Mermaid routing flowchart (\`flowchart LR\`) and the finding sequence view (\`sequenceDiagram\`):
+Write CSV and a full Markdown report in the same run. The Markdown report includes both the Mermaid routing flowchart (`flowchart LR`) and the finding sequence view (`sequenceDiagram`):
 
-\`\`\`sh
-./build/sccp-gt-inspector \\
-  --file data/sample_gt.txt --offset-bytes 4 --extract-mtp3 \\
-  --prefixes data/sample_prefixes.csv \\
-  --format csv --output build/sample.csv \\
+```sh
+./build/sccp-gt-inspector \
+  --file data/sample_gt.txt --offset-bytes 4 --extract-mtp3 \
+  --prefixes data/sample_prefixes.csv \
+  --format csv --output build/sample.csv \
   --report-md build/sample-report.md --mermaid-style both
-\`\`\`
+```
 
-To write Markdown as the main output, use \`--format md --output PATH\`. The accepted Mermaid styles are \`flow\`, \`sequence\`, and \`both\` (default: \`flow\`). \`--report-md PATH\` writes an additional Markdown report alongside the selected main output format.
+To write Markdown as the main output, use `--format md --output PATH`. The accepted Mermaid styles are `flow`, `sequence`, and `both` (default: `flow`). `--report-md PATH` writes an additional Markdown report alongside the selected main output format.
 
 The raw framing mode is appropriate when each input line begins directly with the SCCP address:
 
-\`\`\`sh
+```sh
 ./build/sccp-gt-inspector --file data/sample_gt.txt --framing raw --format csv
-\`\`\`
+```
 
 ### Interactive CLI
 
 Start with the sample input and prefix table loaded:
 
-\`\`\`sh
-./build/sccp-gt-inspector --interactive \\
+```sh
+./build/sccp-gt-inspector --interactive \
   --file data/sample_gt.txt --prefixes data/sample_prefixes.csv
-\`\`\`
+```
 
-At the \`Command>\` prompt, type \`H\` to display the menu. Commands accept their argument on the same line or prompt for it:
+At the `Command>` prompt, type `H` to display the menu. Commands accept their argument on the same line or prompt for it:
 
 | Key | Action |
 | --- | --- |
-| \`P\` | Load / replace the prefix table |
-| \`G\` | Load / replace the GT input file |
-| \`A\` | Set the header offset in whole bytes and inspect the first record's skipped header |
-| \`M\` | Set legacy MTP3 extraction: \`itu\`, \`ansi\`, or \`off\` |
-| \`C\` | Toggle strict byte-alignment handling |
-| \`S\` | Show statistics |
-| \`L\` | List decoded records |
-| \`F\` | Inspect a record by its physical input line number |
-| \`D\` | Show duplicate / route-loop findings |
-| \`E\` | Export a Markdown report |
-| \`H\` | Show the menu |
-| \`Q\` | Quit |
+| `P` | Load / replace the prefix table |
+| `G` | Load / replace the GT input file |
+| `A` | Set the header offset in whole bytes and inspect the first record's skipped header |
+| `M` | Set legacy MTP3 extraction: `itu`, `ansi`, or `off` |
+| `C` | Toggle strict byte-alignment handling |
+| `S` | Show statistics |
+| `L` | List decoded records |
+| `F` | Inspect a record by its physical input line number |
+| `D` | Show duplicate / route-loop findings |
+| `E` | Export a Markdown report |
+| `H` | Show the menu |
+| `Q` | Quit |
 
-The interactive \`A\` command accepts bytes only; use the batch CLI's \`--offset-nibbles N\` for exact nibble offsets. The interactive \`M\` command changes the legacy \`--extract-mtp3\` setting; it is not a replacement for the CLI's \`--framing\` selector (\`legacy\`, \`raw\`, \`mtp3-itu\`, \`mtp3-ansi\`, or \`auto\`). If the session was started with a non-legacy \`--framing\` value, that selected framing remains active.
+The interactive `A` command accepts bytes only; use the batch CLI's `--offset-nibbles N` for exact nibble offsets. The interactive `M` command changes the legacy `--extract-mtp3` setting; it is not a replacement for the CLI's `--framing` selector (`legacy`, `raw`, `mtp3-itu`, `mtp3-ansi`, or `auto`). If the session was started with a non-legacy `--framing` value, that selected framing remains active.
 
-Example commands: \`A 4\`, \`M itu\`, \`F 12\`, \`D\`, and \`E build/report.md\`.
+Example commands: `A 4`, `M itu`, `F 12`, `D`, and `E build/report.md`.
 
 ### CLI option reference
 
-\`\`\`sh
+```sh
 ./build/sccp-gt-inspector --help
 ./build/sccp-gt-inspector --version
-\`\`\`
+```
 
-The CLI accepts one input source (\`--hex HEX\` or \`--file PATH\`) or \`--interactive\`. It does not accept both \`--hex\` and \`--file\` in one invocation. Use \`--offset-bytes\` or \`--offset-nibbles\`, not both.
+The CLI accepts one input source (`--hex HEX` or `--file PATH`) or `--interactive`. It does not accept both `--hex` and `--file` in one invocation. Use `--offset-bytes` or `--offset-nibbles`, not both.
 
 ## Sample output
 
@@ -346,9 +348,9 @@ line,valid,dup_status,framing_used,format,gti,address_indicator,translation_type
 
 JSON (`--format json`): fixed key order. It includes `tool` (name and version), `framing`, `header_offset` (exact nibbles and bytes), `mtp3`, `stats` (with the duplicate counters), `records` (each with `dup_status`, `framing_used`, `framing_issues`, `framing_notes`, `issues` and `warnings`), and `findings`. `null` marks fields that do not apply to a record's GT format.
 
-## Native Windows GUI (\`sccp-gt-win32.exe\`)
+## Native Windows GUI (`sccp-gt-win32.exe`)
 
-The native Win32 GUI is a desktop application, not a web view or command-line mode. It uses the same parser, analysis, portable model, and report-generation code as the CLI. It does not accept the CLI's \`--file\`, \`--format\`, \`--framing\`, or \`--strict\` switches; use its controls instead.
+The native Win32 GUI is a desktop application, not a web view or command-line mode. It uses the same parser, analysis, portable model, and report-generation code as the CLI. It does not accept the CLI's `--file`, `--format`, `--framing`, or `--strict` switches; use its controls instead.
 
 The window provides:
 
@@ -364,121 +366,123 @@ Use synthetic or sanitized inputs only. The application does not redact subscrib
 
 Requirements: Visual Studio 2022 with the **Desktop development with C++** workload and CMake 3.16 or newer.
 
-\`\`\`bat
+```bat
 cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64
 cmake --build build-msvc --config Release
-build-msvc\\Release\\sccp-gt-win32.exe
-\`\`\`
+build-msvc\Release\sccp-gt-win32.exe
+```
 
 The same CMake build also creates the console CLI and portable test executables (unless their CMake options are disabled). Run the native tests from the build directory:
 
-\`\`\`bat
-ctest --test-dir build-msvc -C Release --output-on-failure
-\`\`\`
+```bat
+cd build-msvc
+ctest -C Release --output-on-failure
+cd ..
+```
 
 ### Cross-compile the Win32 GUI from Linux with MinGW-w64
 
 Install CMake and MinGW-w64:
 
-- Arch Linux: \`sudo pacman -S --needed cmake mingw-w64-gcc\`
-- Debian / Ubuntu: \`sudo apt install cmake g++-mingw-w64-x86-64\`
+- Arch Linux: `sudo pacman -S --needed cmake mingw-w64-gcc`
+- Debian / Ubuntu: `sudo apt install cmake g++-mingw-w64-x86-64`
 
 Configure and build only the native GUI target:
 
-\`\`\`sh
-cmake -S . -B build-win \\
-  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake \\
+```sh
+cmake -S . -B build-win \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build build-win --target sccp-gt-win32 -j"$(nproc)"
-\`\`\`
+```
 
-The output is \`build-win/sccp-gt-win32.exe\`. It is linked statically against the MinGW runtime. A cross-compiled Windows executable cannot be launched natively on Linux; copy it to Windows to run it. For a native MSYS2 MinGW64 build, configure with \`-G "MinGW Makefiles"\` and omit the Linux cross-toolchain file.
+The output is `build-win/sccp-gt-win32.exe`. It is linked statically against the MinGW runtime. A cross-compiled Windows executable cannot be launched natively on Linux; copy it to Windows to run it. For a native MSYS2 MinGW64 build, configure with `-G "MinGW Makefiles"` and omit the Linux cross-toolchain file.
 
-The local web GUI (\`sccp-gt-gui\`) is a separate Makefile target and is not the native Win32 application.
+The local web GUI (`sccp-gt-gui`) is a separate Makefile target and is not the native Win32 application.
 
 ## Optional localhost web GUI
 
-The optional \`sccp-gt-gui\` executable serves a local browser interface and is built by the Makefile, not by CMake:
+The optional `sccp-gt-gui` executable serves a local browser interface and is built by the Makefile, not by CMake:
 
-\`\`\`sh
+```sh
 make gui
 ./build/sccp-gt-gui
-\`\`\`
+```
 
-The server binds to \`127.0.0.1\` only. The default \`--port 0\` asks the OS for a free port; the program prints the selected address and a per-run session URL:
+The server binds to `127.0.0.1` only. The default `--port 0` asks the OS for a free port; the program prints the selected address and a per-run session URL:
 
-\`\`\`text
+```text
 sccp-gt-gui listening on 127.0.0.1:52817
 open: http://127.0.0.1:52817/#token=...
 Keep this URL private. Press Ctrl-C to stop.
-\`\`\`
+```
 
-Open the exact URL printed by the running process in a browser on the same machine. The token is carried in the URL fragment and is sent by the page with analysis requests. Keep the URL private. The page removes the fragment from the address bar after reading it; if you reload and the token is no longer present, reopen the URL printed in the terminal. There is no \`--host\` option and the listener must not be exposed through port forwarding, a reverse proxy, or a container-published port.
+Open the exact URL printed by the running process in a browser on the same machine. The token is carried in the URL fragment and is sent by the page with analysis requests. Keep the URL private. The page removes the fragment from the address bar after reading it; if you reload and the token is no longer present, reopen the URL printed in the terminal. There is no `--host` option and the listener must not be exposed through port forwarding, a reverse proxy, or a container-published port.
 
 ### GUI command-line options
 
-\`\`\`sh
+```sh
 ./build/sccp-gt-gui --help
 ./build/sccp-gt-gui --port 8765
 ./build/sccp-gt-gui --mermaid-js /path/to/mermaid.min.js
 ./build/sccp-gt-gui --port 8765 --mermaid-js /path/to/mermaid.min.js
-\`\`\`
+```
 
-- \`--port N\`: TCP port from 0 to 65535; 0 (the default) chooses a free port.
-- \`--mermaid-js PATH\`: read a local \`mermaid.min.js\` bundle, version 10 or later, to render diagrams. The project does not download or ship Mermaid. Without this option, the page displays the Mermaid source instead of drawing it.
-- \`-h\` / \`--help\`: show GUI help.
-- \`--host\` is deliberately unsupported; the server always binds to loopback.
+- `--port N`: TCP port from 0 to 65535; 0 (the default) chooses a free port.
+- `--mermaid-js PATH`: read a local `mermaid.min.js` bundle, version 10 or later, to render diagrams. The project does not download or ship Mermaid. Without this option, the page displays the Mermaid source instead of drawing it.
+- `-h` / `--help`: show GUI help.
+- `--host` is deliberately unsupported; the server always binds to loopback.
 
-The browser GUI supports byte or nibble offsets, the framing modes \`auto\`, \`raw\`, \`mtp3-itu\`, \`mtp3-ansi\`, and \`legacy\`, strict alignment handling, prefix routing, record filters, and Markdown / JSON downloads. It uses the shared C++ core.
+The browser GUI supports byte or nibble offsets, the framing modes `auto`, `raw`, `mtp3-itu`, `mtp3-ansi`, and `legacy`, strict alignment handling, prefix routing, record filters, and Markdown / JSON downloads. It uses the shared C++ core.
 
 Run its request-layer tests with:
 
-\`\`\`sh
+```sh
 make gui-test
-\`\`\`
+```
 
-The \`make gui\` target builds the server but does not start it. Press Ctrl-C in the server terminal to stop a running instance.
+The `make gui` target builds the server but does not start it. Press Ctrl-C in the server terminal to stop a running instance.
 
 ### Security boundary
 
 | Control | What it prevents |
 | --- | --- |
-| Binds \`127.0.0.1\` only; there is no \`--host\` option | Access from other machines |
-| Validates the \`Host\` header against loopback and the selected port | Requests through an unexpected host name |
-| Per-run token in the printed URL fragment, required in \`X-GUI-Token\` for analysis requests | Unauthenticated analysis requests |
-| Validates \`Origin\` when present and sends no CORS headers | Cross-origin form posts and reads |
-| Uses \`script-src 'self'\`, no inline scripts / event handlers, and renders report text with \`textContent\` | Script injection through input or report text |
+| Binds `127.0.0.1` only; there is no `--host` option | Access from other machines |
+| Validates the `Host` header against loopback and the selected port | Requests through an unexpected host name |
+| Per-run token in the printed URL fragment, required in `X-GUI-Token` for analysis requests | Unauthenticated analysis requests |
+| Validates `Origin` when present and sends no CORS headers | Cross-origin form posts and reads |
+| Uses `script-src 'self'`, no inline scripts / event handlers, and renders report text with `textContent` | Script injection through input or report text |
 | Browser reads selected files and sends their text; the server does not open arbitrary client paths | Server-side file disclosure |
 
 The GUI is a local single-user tool, not a network service. Requests are handled one at a time. There is no TLS; traffic stays on the loopback interface. Use synthetic or sanitized dumps. The GUI does not redact anything.
 
 ## Release consumption notes (v1.0.1)
 
-Download the ZIP source archive, PATCH, and checksum file from the [v1.0.1 GitHub Release](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.1). Keep downloaded release assets outside your Git working tree (for example, under \`$HOME/Downloads\`); do not copy or commit ZIP archives, PATCH files, or extracted release bundles into the repository.
+Download the ZIP source archive, PATCH, and checksum file from the [v1.0.1 GitHub Release](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.1). Keep downloaded release assets outside your Git working tree (for example, under `$HOME/Downloads`); do not copy or commit ZIP archives, PATCH files, or extracted release bundles into the repository.
 
 With GitHub CLI installed:
 
-\`\`\`sh
+```sh
 DOWNLOAD_DIR="$HOME/Downloads/sccp-gt-inspector-v1.0.1"
 mkdir -p "$DOWNLOAD_DIR"
-gh release download v1.0.1 \\
-  --repo humo8dy/sccp-gt-inspector \\
+gh release download v1.0.1 \
+  --repo humo8dy/sccp-gt-inspector \
   --dir "$DOWNLOAD_DIR"
 
 cd "$DOWNLOAD_DIR"
 sha256sum -c SHA256SUMS.txt
 unzip -q sccp-gt-inspector-v1.0.1.zip -d source
-\`\`\`
+```
 
-The checksum manifest verifies both \`sccp-gt-inspector-v1.0.1.zip\` and \`sccp-gt-inspector-v1.0.1.patch\`. Keep the PATCH as a patch file; it is not an archive to unzip. Do not apply it to an unrelated source version. If you only need the source tree, unpack the ZIP after its checksum passes.
+The checksum manifest verifies both `sccp-gt-inspector-v1.0.1.zip` and `sccp-gt-inspector-v1.0.1.patch`. Keep the PATCH as a patch file; it is not an archive to unzip. Do not apply it to an unrelated source version. If you only need the source tree, unpack the ZIP after its checksum passes.
 
 Check that the repository itself remains free of downloaded release assets:
 
-\`\`\`sh
+```sh
 cd /path/to/sccp-gt-inspector
 git status --short
-git ls-files | grep -Ei '\\.(zip|patch|diff)$' || echo "No release archives or patches tracked."
-\`\`\`
+git ls-files | grep -Ei '\.(zip|patch|diff)$' || echo "No release archives or patches tracked."
+```
 
 **Data handling:** the bundled samples are synthetic. For any external dump, use synthetic or sanitized data only. The application does not anonymize or redact subscriber identifiers, production Global Titles, signaling captures, or operator routing information.
 
