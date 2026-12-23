@@ -396,7 +396,7 @@ cmake -S . -B build-win \
 cmake --build build-win --target sccp-gt-win32 -j"$(nproc)"
 ```
 
-The output is `build-win/sccp-gt-win32.exe`. It is linked statically against the MinGW runtime. A cross-compiled Windows executable cannot be launched natively on Linux; copy it to Windows to run it. For a native MSYS2 MinGW64 build, configure with `-G "MinGW Makefiles"` and omit the Linux cross-toolchain file.
+The output is `build-win/sccp-gt-win32.exe`. The CMake MinGW configuration also links the console CLI statically against the MinGW GCC/C++ runtimes, so a default all-target build produces both `build-win/sccp-gt-inspector.exe` and `build-win/sccp-gt-win32.exe` without MinGW runtime DLL dependencies. Windows system libraries remain operating-system dependencies. A cross-compiled Windows executable cannot be launched natively on Linux; copy it to Windows to run it. For a native MSYS2 MinGW64 build, configure with `-G "MinGW Makefiles"` and omit the Linux cross-toolchain file.
 
 The local web GUI (`sccp-gt-gui`) is a separate Makefile target and is not the native Win32 application.
 
