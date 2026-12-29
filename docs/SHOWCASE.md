@@ -172,6 +172,6 @@ sequenceDiagram
 - Release: [`v1.0.1`](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.1)
 - Documentation: [README build and usage instructions](../README.md) and [Release notes](../CHANGELOG.md)
 
-> **Synthetic fixtures only.** Every record and Global Title in `data/sample_gt.txt`, `data/sample_prefixes.csv`, the mockups, and the Mermaid examples is synthetic. The project does not include real subscriber identifiers, production Global Titles, operator routing plans, or live network captures. The tool does not anonymize or redact arbitrary input; use synthetic or properly sanitized data only.
+> **Synthetic fixtures only.** Every record and Global Title in `data/sample_gt.txt`, `data/sample_prefixes.csv`, the mockups, and the Mermaid examples is synthetic. The project does not include real subscriber identifiers, production Global Titles, operator routing plans, or live network captures. This v1.0.1 showcase predates the v1.0.2 opt-in GT output masking; that masking is not source-file anonymization and does not sanitize arbitrary identifiers or metadata. Use synthetic or properly sanitized data only.
 
 The visual layer is documentation and static SVG artwork. It adds no runtime dependency, generated executable, archive, captured traffic, or live network information.

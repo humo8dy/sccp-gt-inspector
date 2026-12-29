@@ -485,15 +485,15 @@ The `make gui` target builds the server but does not start it. Press Ctrl-C in t
 
 The GUI is a local single-user tool, not a network service. Requests are handled one at a time. There is no TLS; traffic stays on the loopback interface. Use synthetic or sanitized dumps. The GUI includes an opt-in identifier-masking toggle. Masking is off by default and masks decoded GT digits and long GT prefixes in visible records and reports; it does not sanitize the source input or arbitrary identifiers hidden in files.
 
-## Release consumption notes (v1.0.2)
+## Published release v1.0.2
 
-The v1.0.2 release is intended to publish platform archives rather than a source-only ZIP/PATCH pair:
+Version 1.0.2 was published on **2026-12-29**. The GitHub Release provides the Linux x86_64 archive, Windows x86_64 archive, and `SHA256SUMS.txt` manifest:
 
-- `sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz` includes the Linux CLI, localhost web GUI, synthetic examples, docs, assets, and license.
-- `sccp-gt-inspector-1.0.2-windows-x86_64.zip` includes the Windows CLI, native Win32 GUI, synthetic examples, docs, assets, and license.
-- `SHA256SUMS.txt` verifies both archives.
+- [Linux CLI + localhost GUI archive](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz)
+- [Windows CLI + native Win32 GUI archive](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/sccp-gt-inspector-1.0.2-windows-x86_64.zip)
+- [SHA256SUMS.txt](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/SHA256SUMS.txt)
 
-After the v1.0.2 tag has passed the Linux and Windows release jobs and the release page is published, download the files from [GitHub Releases](https://github.com/humo8dy/sccp-gt-inspector/releases), then verify them before extracting:
+Download the files from the [v1.0.2 GitHub Release](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.2), then verify the archives before extracting:
 
 ```sh
 gh release download v1.0.2 --repo humo8dy/sccp-gt-inspector --dir "$HOME/Downloads/sccp-gt-inspector-v1.0.2"
@@ -502,7 +502,7 @@ sha256sum -c SHA256SUMS.txt
 tar -xzf sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz
 ```
 
-The application does not automatically anonymize source input. Masking is an opt-in presentation/export control, not a de-identification guarantee. See [Privacy and masking](privacy.md) and [SECURITY.md](../SECURITY.md).
+The release workflow is being extended with GitHub build-provenance attestations for future tags. The published v1.0.2 assets predate that enhancement. A provenance attestation is not an SBOM or a detached cryptographic signature. See [Privacy and masking](privacy.md), [release details](RELEASES.md), and [SECURITY.md](../SECURITY.md).
 
 ## Exit codes
 
@@ -512,13 +512,9 @@ The application does not automatically anonymize source input. Masking is an opt
 | 1 | Runtime or parse error (unreadable file, bad prefix table, write failure), or `--strict` with invalid records |
 | 2 | Command-line usage error |
 
-## Roadmap (reviewed 2026-12-29; not a release commitment)
+## Roadmap
 
-- Parse the Service Information Octet and full MSU framing so MTP3 routing is no longer inferred.
-- Support multi-record captures with per-record offsets.
-- Add a configurable table of SSN names and translation-type meanings.
-- Extend duplicate detection to a time window when timestamps are present.
-- Package for Arch Linux (PKGBUILD) and add a CI workflow that runs `make test` under sanitizers.
+The dated, prioritized roadmap is maintained in [docs/roadmap.md](roadmap.md). It distinguishes planned capture ingestion, loop-detection improvements, report snapshots/coverage, Docker packaging, and provenance/SBOM work from capabilities shipped in v1.0.2.
 
 
 ## Expected routing audit (v1.0.2)

@@ -1,0 +1,51 @@
+name: Coverage report
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-coverage:
+    name: Linux GCC coverage report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install gcovr
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends gcovr
+
+      - name: Build and run all Linux suites with coverage instrumentation
+        run: |
+          make BUILD_DIR=build-coverage \
+            CXXFLAGS='-std=c++17 -Wall -Wextra -Wpedantic -O0 -g --coverage' \
+            --jobs="$(nproc)" all gui test model-test gui-test
+
+      - name: Generate coverage reports
+        run: |
+          mkdir -p coverage
+          gcovr --root . --filter 'src/' --exclude 'src/win32/' \
+            --txt-summary --xml coverage/coverage.xml \
+            --html-details coverage/index.html
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sccp-gt-inspector-coverage
+          path: |
+            coverage/coverage.xml
+            coverage/index.html
+          if-no-files-found: error
+          retention-days: 30
