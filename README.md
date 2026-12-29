@@ -23,7 +23,7 @@ A shared-core toolkit for decoding and validating SCCP Global Titles (GTI 1–4)
 - Deterministic terminal, JSON, CSV, and Markdown/Mermaid reports.
 - Opt-in `--mask-identifiers` support in CLI output, web GUI, native Win32 GUI, and supported exports.
 - Optional loopback-only web GUI and native Win32 desktop GUI sharing the same C++ core.
-- Clang libFuzzer parser harness; ASan/UBSan tests and a bounded fuzz smoke run in CI.
+- Clang libFuzzer parser harness; ASan/UBSan tests and a bounded fuzz smoke run in PR CI. A separate [gcovr coverage workflow](.github/workflows/coverage.yml) uploads XML/HTML artifacts; a weekly [extended synthetic fuzz campaign](.github/workflows/fuzz-scheduled.yml) is configured separately.
 
 ## Current limitations
 
@@ -75,7 +75,7 @@ The server binds to `127.0.0.1` only and prints a per-run tokenized URL. It is a
 
 ## Validation scope
 
-The v1.0.2 release record reports **477 automated checks**: **289 core + 85 model + 103 GUI**, with zero failures. These are assertion/check counts across the three suites, not 477 end-to-end test scenarios. CI also runs those suites under AddressSanitizer and UndefinedBehaviorSanitizer and runs a bounded 2,000-iteration libFuzzer smoke step; this is not exhaustive fuzz assurance.
+The v1.0.2 release record reports **477 automated checks**: **289 core + 85 model + 103 GUI**, with zero failures. These are assertion/check counts across the three suites, not 477 end-to-end test scenarios. CI also runs those suites under AddressSanitizer and UndefinedBehaviorSanitizer and runs a bounded 2,000-iteration libFuzzer smoke step; this is not exhaustive fuzz assurance. The separate coverage workflow has produced its first gcovr artifact on a main push. The scheduled extended fuzz campaign is configured but its first weekly run is pending.
 
 ## Releases
 

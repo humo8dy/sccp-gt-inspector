@@ -39,7 +39,8 @@ Items are ordered by priority. Acceptance criteria describe the minimum evidence
 - Twelve or more synthetic golden cases cover every GTI/framing combination, with expected JSON/CSV/Markdown output reviewed into the repository.
 - Snapshot updates are explicit and fail on unreviewed deterministic output changes.
 - Golden snapshots cover all twelve GTI/framing combinations and remain stable across repeated runs.
-- Coverage and scheduled-fuzz workflow runs produce their configured artifacts after the workflows are merged; PR CI remains bounded.
+- Keep the coverage artifact available on main-push/weekly runs; validate the next scheduled coverage run.
+- Confirm the first weekly fuzz campaign uploads its synthetic corpus/log artifact and fails visibly on sanitizer findings; PR CI remains bounded.
 
 ## P2 — Explicit warning for unmasked exports
 
