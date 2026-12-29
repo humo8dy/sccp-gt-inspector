@@ -56,7 +56,7 @@ include/gui_server.hpp     optional GUI: request handling, security checks, sock
 include/gui_assets.hpp     declarations for the embedded GUI front end
 include/gt_model.hpp         portable model layer shared by the GUIs and tests
 src/gt_inspector.cpp       hex handling, header offsets, MTP3, BCD, GT parsing, readers, prefix lookup
-src/gt_analysis.cpp        statistics, duplicate and ping-pong detection, report builder
+src/gt_analysis.cpp        statistics, duplicate classification and heuristic route-pair findings, report builder
 src/gt_export.cpp          Mermaid generation, Markdown, table, JSON, and CSV exporters
 src/cli.cpp                argument parser and usage text
 src/main.cpp               batch mode and interactive menu
@@ -297,7 +297,7 @@ At the `Command>` prompt, type `H` to display the menu. Commands accept their ar
 | `S` | Show statistics |
 | `L` | List decoded records |
 | `F` | Inspect a record by its physical input line number |
-| `D` | Show duplicate / route-loop findings |
+| `D` | Show duplicate / heuristic route-pair findings |
 | `E` | Export a Markdown report |
 | `R` | Toggle identifier masking |
 | `T` | Load / replace expected DPC/SSN routing-audit CSV |
@@ -350,7 +350,7 @@ flowchart LR
     end
     subgraph grp_duplicate ["Duplicate Clusters"]
         dup0["GT 999001122334 x2 1025 to 2050 duplicate"]
-        dup1["GT 999001122334 x3 1025 to 2050 / 2050 to 1025 loop suspect"]
+        dup1["GT 999001122334 x3 1025 to 2050 / 2050 to 1025 reverse-pair heuristic"]
     end
     batch --> rt0
     batch --> rt1
@@ -359,7 +359,7 @@ flowchart LR
     batch --> unm
     batch --> inv
     rt1 -.-> dup0
-    rt1 -.->|"loop"| dup1
+    rt1 -.->|"heuristic pair"| dup1
 ```
 
 Mermaid sequence hops (`--mermaid-style sequence`) show the top findings, ordered by
