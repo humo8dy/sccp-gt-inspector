@@ -33,7 +33,7 @@ Items are ordered by priority. Acceptance criteria describe the minimum evidence
 
 **Problem:** The current suites report assertion/check counts, but do not snapshot the complete deterministic report output across the parser matrix.
 
-**Scope:** Add golden-file snapshots for GTI 1–4 across raw SCCP, MTP3-ITU, and MTP3-ANSI framing. A separate coverage workflow and scheduled fuzz-campaign workflow have been added for future CI runs; validate their first successful runs before describing them as established recurring checks.
+**Scope:** Add golden-file snapshots for GTI 1–4 across raw SCCP, MTP3-ITU, and MTP3-ANSI framing. A separate GCC/gcovr coverage workflow has completed its first main-push run and uploaded XML/HTML artifacts. A weekly scheduled libFuzzer campaign is configured with a 10-minute run budget; its first scheduled execution is pending.
 
 **Acceptance criteria:**
 - Twelve or more synthetic golden cases cover every GTI/framing combination, with expected JSON/CSV/Markdown output reviewed into the repository.
