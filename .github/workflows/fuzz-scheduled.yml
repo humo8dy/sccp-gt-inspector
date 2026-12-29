@@ -1,0 +1,48 @@
+name: Scheduled parser fuzzing
+
+on:
+  schedule:
+    - cron: '17 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parser-fuzz-scheduled
+  cancel-in-progress: false
+
+jobs:
+  scheduled-fuzz:
+    name: Extended synthetic parser fuzz campaign
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build Clang libFuzzer target
+        run: |
+          cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ \
+            -DSCCP_BUILD_CLI=OFF -DSCCP_BUILD_TESTS=OFF -DSCCP_BUILD_FUZZER=ON
+          cmake --build build-fuzz --target parser_fuzz --parallel
+          mkdir -p build-fuzz/corpus
+          cp data/sample_gt.txt build-fuzz/corpus/sample_gt.txt
+
+      - name: Run extended fuzz campaign
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./build-fuzz/parser_fuzz -max_total_time=600 -runs=1000000 \
+            build-fuzz/corpus 2>&1 | tee fuzz-campaign.log
+
+      - name: Upload synthetic corpus and campaign log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parser-fuzz-campaign-${{ github.run_id }}
+          path: |
+            build-fuzz/corpus/
+            fuzz-campaign.log
+          if-no-files-found: ignore
+          retention-days: 30
