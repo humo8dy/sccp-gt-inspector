@@ -41,6 +41,18 @@ Items are ordered by priority. Acceptance criteria describe the minimum evidence
 - A coverage report artifact is attached to scheduled/main CI runs without adding the coverage build to every pull-request path.
 - A scheduled fuzz workflow retains its synthetic corpus/log artifact and fails visibly on a crash or sanitizer finding.
 
+## P2 — Explicit warning for unmasked exports
+
+**Problem:** Masking is off by default for compatibility, so users can create unmasked reports without a visible reminder.
+
+**Scope:** Consider a separate opt-in warning control that writes a warning to stderr when an export contains decoded full GTs while masking is disabled. Do not change existing default output, JSON/CSV schemas, exit codes, or existing CLI flag meanings. If an interactive confirmation would break automation, keep the behavior warning-only and non-blocking.
+
+**Acceptance criteria:**
+- A new explicit option enables the warning; existing invocations remain byte-for-byte compatible by default.
+- The warning goes to stderr, not into report files or standard-output machine-readable formats.
+- Synthetic tests verify the warning trigger, its absence when masking is enabled, and unchanged exit codes/export bytes when the option is off.
+- Documentation repeats that even masked reports based on real subscriber data must not be published.
+
 ## P2 — Docker CLI image
 
 **Problem:** Users may want a repeatable CLI runtime without installing a compiler or system packages.

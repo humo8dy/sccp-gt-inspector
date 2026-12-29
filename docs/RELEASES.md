@@ -51,10 +51,10 @@ GitHub Release. Keep both files in the same directory while verifying.
 ### Linux
 
 ```sh
-asset='sccp-gt-inspector-1.0.0-linux-x86_64.tar.gz'
+asset='sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz'
 grep -F "  ${asset}" SHA256SUMS.txt | sha256sum --check -
 tar -xzf "$asset"
-cd sccp-gt-inspector-1.0.0-linux-x86_64
+cd sccp-gt-inspector-1.0.2-linux-x86_64
 
 ./sccp-gt-inspector \
   --file data/sample_gt.txt \
@@ -80,14 +80,14 @@ browser-rendered diagrams, start it with a verified local Mermaid bundle:
 ### Windows PowerShell
 
 ```powershell
-$asset = 'sccp-gt-inspector-1.0.0-windows-x86_64.zip'
+$asset = 'sccp-gt-inspector-1.0.2-windows-x86_64.zip'
 $line = Select-String -Path .\SHA256SUMS.txt -Pattern ([regex]::Escape($asset))
 if (-not $line) { throw "No checksum entry found for $asset" }
 $expected = ($line.Line -split '\s+')[0].ToLowerInvariant()
 $actual = (Get-FileHash -Algorithm SHA256 -Path ".\$asset").Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw 'SHA-256 mismatch' }
 
-$destination = '.\sccp-gt-inspector-1.0.0-windows-x86_64'
+$destination = '.\sccp-gt-inspector-1.0.2-windows-x86_64'
 Expand-Archive -Path ".\$asset" -DestinationPath $destination
 Set-Location $destination
 
@@ -150,7 +150,7 @@ ctest --test-dir build-msvc -C Release --output-on-failure
 
 ## Maintainer release flow
 
-The currently published release is [v1.0.2](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.2), dated 2026-12-29. Do not rerun the v1.0.0 example commands from older notes or recreate an existing tag.
+The currently published release is [v1.0.2](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.2), dated 2026-12-29. Do not recreate an existing tag.
 
 For a future version, prepare a focused change on `main`, update the version metadata and matching `CHANGELOG.md` section, and wait for main-branch CI (Linux, sanitizers, fuzz smoke, and Windows cross-build) to pass. Then push a new annotated version tag. The tag-triggered release workflow builds both platform archives, creates `SHA256SUMS.txt`, extracts release notes from the corresponding changelog section, and publishes the assets automatically.
 

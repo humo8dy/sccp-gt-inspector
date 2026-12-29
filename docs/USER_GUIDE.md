@@ -40,7 +40,7 @@ with zero warnings.
 - Optional MTP3 routing label extraction (ITU 4-byte or ANSI 7-byte), flagged as inferred and partial.
 - Framing modes (`--framing legacy|raw|mtp3-itu|mtp3-ansi|auto`) and exact byte or nibble header offsets.
 - Longest-prefix routing from a CSV table, plus opt-in expected DPC/SSN auditing using `--routing-table`.
-- Duplicate classification by decoded GT digits (Unique, First, Repeat), plus ping-pong or loop detection across OPC/DPC pairs.
+- Duplicate classification by decoded GT digits (Unique, First, Repeat), plus heuristic repeated/reverse OPC-DPC route-pair findings. These findings do not establish a signalling loop.
 - Output as aligned terminal table, JSON, CSV, or Markdown.
 - Markdown reports with KPI tables, Mermaid flowcharts (`flowchart LR`) and sequence diagrams, findings, and a full decoded-record table.
 - Interactive menu for loading data, changing offsets at runtime, and exporting reports.
@@ -218,7 +218,7 @@ The counters come from the same groups, so they always agree with the rows:
 - `Rows in duplicate groups` = `First` + `Repeat` rows, which is what the Duplicates filter shows;
 - invariants: valid = unique + duplicate hits, and rows in duplicate groups = duplicate hits + duplicate groups.
 
-Route findings (the same GT on the same OPC/DPC pair, or a ping-pong pair) are a separate, more detailed layer. Their records are always duplicate rows, but a duplicate need not have a route finding.
+Route findings (the same GT on the same OPC/DPC pair, or a reverse OPC/DPC pair) are a separate, heuristic detail layer. Their records are always duplicate rows, but a duplicate need not have a route finding. Reverse-pair observations may reflect legitimate response routing; the detector does not correlate timestamps, dialogue state, retransmissions, SSN, TT, NP, or NAI and must not be treated as proof of a loop.
 
 ## Quick start and invocation workflows
 
@@ -483,7 +483,7 @@ The `make gui` target builds the server but does not start it. Press Ctrl-C in t
 | Uses `script-src 'self'`, no inline scripts / event handlers, and renders report text with `textContent` | Script injection through input or report text |
 | Browser reads selected files and sends their text; the server does not open arbitrary client paths | Server-side file disclosure |
 
-The GUI is a local single-user tool, not a network service. Requests are handled one at a time. There is no TLS; traffic stays on the loopback interface. Use synthetic or sanitized dumps. The GUI includes an opt-in identifier-masking toggle. Masking is off by default and masks decoded GT digits and long GT prefixes in visible records and reports; it does not sanitize the source input or arbitrary identifiers hidden in files.
+The GUI is a local single-user tool, not a network service. Requests are handled one at a time. There is no TLS; traffic stays on the loopback interface. Use synthetic or sanitized dumps. The GUI includes an opt-in identifier-masking toggle. Masking is off by default and masks successfully decoded GT digits and long GT prefixes in visible records and reports; it does not sanitize source input, arbitrary identifiers hidden in files, or visible OPC/DPC, SSN, short prefixes, and protocol metadata. Do not publish reports based on real subscriber data.
 
 ## Published release v1.0.2
 
