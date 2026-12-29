@@ -1,30 +1,47 @@
 # Privacy and identifier masking
 
-## Scope
+## Sharing warning
 
-Version 1.0.2 adds opt-in masking for decoded SCCP Global Title digit strings. The option is **off by default** to preserve the previous CLI, GUI, and export behavior.
+**Before sharing a report or export outside your team, enable `--mask-identifiers` or the matching GUI toggle.** Masking is **off by default** to preserve existing CLI, GUI, and export behavior.
 
-Enable it with:
+Masking is not anonymization and does not make real subscriber data safe to publish. Never publish a report derived from real subscriber information. Sanitize or replace source data with synthetic input before sharing, attaching, or committing it.
+
+## Enabling masking
+
+CLI:
 
 ```sh
 sccp-gt-inspector --file input.txt --format json --mask-identifiers
 ```
 
-The web GUI and native Win32 GUI expose a **Mask GT digits** toggle. The interactive CLI menu exposes `R` to toggle masking for the current session.
+The web GUI and native Win32 GUI expose a **Mask GT digits** toggle. The interactive CLI menu uses `R` to toggle masking for the current session.
 
-## Masking rule
+## Masking rule and what remains visible
 
-For a GT of more than five digits, masking retains the first three and last two digits and replaces the middle digits with `*`. Short GTs of five digits or fewer are fully masked. Original digit length is preserved. For example:
+For a successfully decoded GT longer than five digits, masking retains the first three and last two digits and replaces the middle digits with `*`. GTs of five digits or fewer are fully masked. The output preserves the original digit length.
 
-- `999001122334` becomes `999*******34`.
-- `12345` becomes `*****`.
+Matched route prefixes of five digits or fewer remain visible as route-selection metadata; longer matched/audit prefixes use the same first-three/last-two masking rule.
 
-Short matched routing prefixes (five digits or fewer) remain visible as route-selection metadata. Longer matched prefixes use the same masking rule. Point codes, SSN, SLS, GTI, translation type, numbering plan, encoding scheme, nature of address, record counts, and digit-length statistics remain visible.
+The following remain visible and must be reviewed before sharing:
+- OPC and DPC point codes.
+- SSN, SLS, GTI, translation type, numbering plan, encoding scheme, and nature of address.
+- Short route prefixes (five digits or fewer), route/action labels, notes, record counts, and digit-length statistics.
+- Other protocol fields, free text, filenames, timestamps, metadata, or values not covered by GT masking.
 
-Masking applies consistently to the terminal table, GUI record tables, interactive record details/findings, JSON, CSV, Markdown, and embedded Mermaid diagrams. JSON does not export the original raw hex payload; when masking is enabled, decoded GT digits and longer matched/audit prefixes are masked there as well. JSON includes `identifiers_masked` so consumers can detect the setting. A regression test checks that the synthetic full GT does not occur in any masked output format.
+Masking applies to successfully decoded GT strings and supported long-prefix fields in terminal tables, GUI record results, interactive details/findings, JSON, CSV, Markdown, and Mermaid. JSON exports do not include the original raw-hex payload; this does not sanitize the input file or unrelated metadata.
 
-## Important limitations
+## Scope and limitations
 
-Masking is a presentation/export transformation, **not source-file anonymization or a security boundary**. The original input remains in memory and the input file is unchanged. The parser only identifies GT digit strings it successfully decodes; it does not discover every possible MSISDN, IMSI, phone number, or arbitrary digit sequence in free text or malformed payloads. The web GUI does not persist or log input values intentionally, but local process memory contains the submitted data while analysis is running.
+Masking is a presentation/export transformation, **not source-file anonymization, subscriber-data discovery, or a security boundary**. The original input remains unchanged and is present in process memory while analysis runs. The parser masks GT digit strings it successfully decodes; it does not discover every IMSI, MSISDN, telephone number, identifier in free text, or value inside malformed/unparsed payloads.
 
-Always sanitize source inputs before sharing, publishing, attaching, or storing them in a repository. Do not use real subscriber information in fixtures, screenshots, logs, or issue reports. Keep masking enabled when exporting sanitized analysis that still needs structural GT length and prefix visibility.
+A masked GT may still be linkable using visible route metadata, short prefixes, point codes, SSNs, and surrounding context. Do not treat masking as approval to publish operational data.
+
+## Safe handling checklist
+
+1. Prefer invented synthetic fixtures for examples, screenshots, tests, and demonstrations.
+2. Sanitize or replace the source input before sharing it; masking does not modify source files.
+3. Enable masking before exporting any report intended to leave the team.
+4. Review OPC/DPC, SSN, short prefixes, notes, timestamps, metadata, filenames, and all other fields manually.
+5. Do not commit or share real subscriber identifiers, production GTs, live signalling captures, or operator routing tables.
+
+See [SECURITY.md](../SECURITY.md) for the localhost GUI boundary and [CONTRIBUTING.md](../CONTRIBUTING.md) for the synthetic-data policy.
