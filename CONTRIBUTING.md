@@ -38,4 +38,4 @@ cp fuzz/corpus/sample_gt.txt build-fuzz/corpus/
 
 ## Pull requests
 
-Describe behavior changes, compatibility impact, test commands and results. Include only synthetic fixtures. Do not publish a release tag from a feature branch.
+Keep each pull request to **one concern** so it can be reviewed and reverted independently. Include or update focused tests for that concern, and report the exact commands and results. Avoid bundling unrelated refactors, documentation-only cleanup, or packaging changes into a feature PR. Include only synthetic fixtures. Do not publish a release tag from a feature branch.

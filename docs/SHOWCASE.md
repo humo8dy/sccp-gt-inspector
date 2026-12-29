@@ -33,7 +33,7 @@ A visual overview of the C++17 SCCP Global Title Inspector: the parsing pipeline
 The front ends share the same C++17 parsing and audit logic:
 
 - **`gt_inspector`** normalizes hex input, applies exact header offsets and framing, reads optional MTP3 routing labels, then validates SCCP / GT fields and BCD digits.
-- **`gt_analysis`** applies longest-prefix routing and groups valid records by decoded GT digits. It separately reports repeated OPC/DPC routes and reverse-route ping-pong findings.
+- **`gt_analysis`** applies longest-prefix routing and groups valid records by decoded GT digits. It separately reports repeated OPC/DPC routes and heuristic reverse-route pair findings; these do not prove a signalling loop.
 - **`gt_export`** renders the same report model as terminal tables, Markdown, Mermaid flowcharts and sequence diagrams, JSON, and CSV.
 - **`gt_model`** is the portable model adapter used by the graphical front ends and tests. It invokes the shared report pipeline and exposes KPIs, filters, and record cells; it is not a second parser.
 
@@ -164,7 +164,7 @@ sequenceDiagram
 | --- | --- | --- |
 | Header offsets and framing bounds | Odd nibble offsets were truncated to whole bytes. A zero offset with legacy MTP3 extraction could also be described as a routing-label warning. | `--offset-nibbles N` skips exactly N nibbles; `--strict` rejects odd alignment. Offset overruns and truncated explicit MTP3 labels are framing issues, while a short legacy skipped header is an informational framing note and SCCP decoding continues at the selected offset. |
 | BCD parity and digit diagnostics | Trailing `0xFF` padding could be mistaken for an invalid filler nibble. | Trailing `0xFF` octets are counted as padding and reported as warnings. A misplaced `F` filler, NAI odd/even mismatch, encoding-scheme parity mismatch, or more than 15 decoded digits is an invalid-record issue. Unsupported parity encoding schemes and non-decimal TBCD symbols are warnings. |
-| Duplicate and ping-pong visibility | Duplicate counters and per-row duplicate flags could disagree because they were derived from different route-based rules. | Valid records are grouped once by decoded GT digits and classified `unique`, `first`, or `repeat`. Same-route duplicates and forward/reverse OPC/DPC ping-pong findings are reported as a separate route-detail layer. |
+| Duplicate and ping-pong visibility | Duplicate counters and per-row duplicate flags could disagree because they were derived from different route-based rules. | Valid records are grouped once by decoded GT digits and classified `unique`, `first`, or `repeat`. Same-route duplicates and heuristic forward/reverse OPC/DPC pair findings are reported as a separate route-detail layer; a reverse pair can represent normal response routing. |
 
 ## Release and data boundaries
 
@@ -172,6 +172,6 @@ sequenceDiagram
 - Release: [`v1.0.1`](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.1)
 - Documentation: [README build and usage instructions](../README.md) and [Release notes](../CHANGELOG.md)
 
-> **Synthetic fixtures only.** Every record and Global Title in `data/sample_gt.txt`, `data/sample_prefixes.csv`, the mockups, and the Mermaid examples is synthetic. The project does not include real subscriber identifiers, production Global Titles, operator routing plans, or live network captures. The tool does not anonymize or redact arbitrary input; use synthetic or properly sanitized data only.
+> **Synthetic fixtures only.** Every record and Global Title in `data/sample_gt.txt`, `data/sample_prefixes.csv`, the mockups, and the Mermaid examples is synthetic. The project does not include real subscriber identifiers, production Global Titles, operator routing plans, or live network captures. This v1.0.1 showcase predates the v1.0.2 opt-in GT output masking; that masking is not source-file anonymization and does not sanitize arbitrary identifiers or metadata. Use synthetic or properly sanitized data only.
 
 The visual layer is documentation and static SVG artwork. It adds no runtime dependency, generated executable, archive, captured traffic, or live network information.

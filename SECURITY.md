@@ -28,7 +28,7 @@ release note should be coordinated with the maintainer where possible.
 Use **synthetic or sanitized input only** in examples, tests, issues, pull
 requests, screenshots, CI logs, and shared reports. SCCP Global Titles and
 routing information can identify subscribers, services, or network topology.
-The application does not automatically anonymize or redact input or output.
+The application does not automatically anonymize source input or arbitrary identifier-bearing text. v1.0.2 adds opt-in presentation masking for successfully decoded GT digits in supported results and exports; it is off by default and is not source-data anonymization.
 A report may contain decoded GT digits, point codes, SSNs, route labels, prefix
 targets, duplicate groups, and findings. Review generated files before sharing
 them.
@@ -83,9 +83,12 @@ boundaries are:
   Other processes running as the same user, malware, browser extensions, or a
   user with access to the terminal are outside the protection offered by the
   session token.
-- **No automatic redaction:** the application intentionally preserves input
-  values for analysis and reporting. Do not submit live or identifiable
-  subscriber data.
+- **Limited output masking only:** `--mask-identifiers` and GUI toggles mask
+  successfully decoded GT digits in supported presentation/export surfaces.
+  They do not modify source files, discover arbitrary MSISDN/IMSI values, or
+  hide all point codes, SSNs, short prefixes, notes, and protocol metadata.
+  Do not submit or share live or identifiable subscriber data, even with
+  masking enabled.
 - **Mermaid provenance:** the project does not download or bundle Mermaid.
   When enabling diagrams in the browser GUI, obtain `mermaid.min.js` from the
   Mermaid project, verify its published checksum, and pass the local file with
