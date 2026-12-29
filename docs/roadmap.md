@@ -29,17 +29,17 @@ Items are ordered by priority. Acceptance criteria describe the minimum evidence
 - A missing timestamp or partial protocol field never silently upgrades a heuristic into a confirmed loop.
 - Existing duplicate and route-pair behavior remains compatible unless a documented versioned change is approved.
 
-## P2 — Golden reports and coverage reporting
+## P2 — Golden report snapshots
 
-**Problem:** The current suites report assertion/check counts, but do not snapshot the complete deterministic report output across the parser matrix or publish a coverage artifact.
+**Problem:** The current suites report assertion/check counts, but do not snapshot the complete deterministic report output across the parser matrix.
 
-**Scope:** Add golden-file snapshots for GTI 1–4 across raw SCCP, MTP3-ITU, and MTP3-ANSI framing; publish gcovr/lcov (or equivalent) output from a non-PR coverage workflow. Extend the short PR fuzz smoke run with a longer scheduled corpus campaign.
+**Scope:** Add golden-file snapshots for GTI 1–4 across raw SCCP, MTP3-ITU, and MTP3-ANSI framing. A separate coverage workflow and scheduled fuzz-campaign workflow have been added for future CI runs; validate their first successful runs before describing them as established recurring checks.
 
 **Acceptance criteria:**
 - Twelve or more synthetic golden cases cover every GTI/framing combination, with expected JSON/CSV/Markdown output reviewed into the repository.
 - Snapshot updates are explicit and fail on unreviewed deterministic output changes.
-- A coverage report artifact is attached to scheduled/main CI runs without adding the coverage build to every pull-request path.
-- A scheduled fuzz workflow retains its synthetic corpus/log artifact and fails visibly on a crash or sanitizer finding.
+- Golden snapshots cover all twelve GTI/framing combinations and remain stable across repeated runs.
+- Coverage and scheduled-fuzz workflow runs produce their configured artifacts after the workflows are merged; PR CI remains bounded.
 
 ## P2 — Explicit warning for unmasked exports
 
