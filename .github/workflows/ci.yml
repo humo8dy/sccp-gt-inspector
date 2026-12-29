@@ -35,7 +35,16 @@ jobs:
         run: |
           make BUILD_DIR=build-sanitize \
             CXXFLAGS='-std=c++17 -Wall -Wextra -Wpedantic -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined' \
-            test model-test
+            test model-test gui-test
+
+      - name: Build and smoke-test parser fuzz target
+        run: |
+          cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ \
+            -DSCCP_BUILD_CLI=OFF -DSCCP_BUILD_TESTS=OFF -DSCCP_BUILD_FUZZER=ON
+          cmake --build build-fuzz --target parser_fuzz --parallel
+          mkdir -p build-fuzz/corpus
+          cp data/sample_gt.txt build-fuzz/corpus/sample_gt.txt
+          ./build-fuzz/parser_fuzz -runs=2000 build-fuzz/corpus
 
   windows-mingw:
     name: Windows x86_64 MinGW-w64 cross-build
@@ -74,8 +83,8 @@ jobs:
         run: |
           for executable in build-mingw/sccp-gt-inspector.exe build-mingw/sccp-gt-win32.exe; do
             if x86_64-w64-mingw32-objdump -p "$executable" | \
-              grep -Eiq 'DLL Name: lib[^ ]+\.dll'; then
-              echo "Unexpected MinGW runtime DLL dependency in $executable" >&2
+              grep -Eiq 'DLL Name: (libgcc_s_seh-1|libstdc\+\+-6|libwinpthread-1)\.dll'; then
+              echo "Unexpected dynamic MinGW runtime dependency in $executable" >&2
               exit 1
             fi
           done

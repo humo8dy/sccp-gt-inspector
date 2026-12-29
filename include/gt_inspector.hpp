@@ -1,6 +1,6 @@
 // gt_inspector.hpp
 //
-// Public interface of the SCCP Global Title (GT) inspector library, version 1.0.1.
+// Public interface of the SCCP Global Title (GT) inspector library, version 1.0.2.
 //
 // The library decodes SCCP called-party addresses from sanitized hex dumps. It applies
 // a framing mode (how the line starts: raw SCCP, an MTP3 routing label, or detection),
@@ -26,7 +26,7 @@
 namespace gti {
 
 constexpr const char* kToolName = "sccp-gt-inspector";
-constexpr const char* kToolVersion = "1.0.1";
+constexpr const char* kToolVersion = "1.0.2";
 
 // GT formats per ITU-T Q.713, selected by the Global Title Indicator (GTI).
 enum class GtFormat : std::uint8_t {
@@ -164,6 +164,40 @@ struct DuplicateFinding {
     std::string detail;
 };
 
+
+enum class RoutingAuditStatus : std::uint8_t { Match, Mismatch, NoEntry, InsufficientData };
+
+struct RoutingAuditRule {
+    std::string prefix;
+    std::uint32_t expected_dpc = 0;
+    std::uint8_t expected_ssn = 0;
+    std::string action;
+    std::string notes;
+};
+
+struct RoutingAuditFinding {
+    std::size_t line_no = 0;
+    std::string gt_digits;
+    std::string matched_prefix;
+    std::string action;
+    std::string notes;
+    RoutingAuditStatus status = RoutingAuditStatus::NoEntry;
+    std::uint32_t expected_dpc = 0;
+    std::uint8_t expected_ssn = 0;
+    bool has_observed_dpc = false;
+    std::uint32_t observed_dpc = 0;
+    bool has_observed_ssn = false;
+    std::uint8_t observed_ssn = 0;
+    std::string detail;
+};
+
+struct RoutingAuditStats {
+    std::size_t matches = 0;
+    std::size_t mismatches = 0;
+    std::size_t no_entry = 0;
+    std::size_t insufficient_data = 0;
+};
+
 struct InspectorReport {
     std::string input_label;
     std::string prefix_label;
@@ -173,6 +207,9 @@ struct InspectorReport {
     std::vector<GtRecord> records;
     std::vector<DuplicateFinding> findings;   // route-level detail; every record here is a duplicate row
     InspectorStats stats;
+    bool mask_identifiers = false;  // redact decoded GT digits in every rendered view/export
+    RoutingAuditStats routing_audit_stats;
+    std::vector<RoutingAuditFinding> routing_audit_findings;
 };
 
 struct MermaidOptions {
@@ -230,6 +267,8 @@ bool read_gt_stream(std::istream& in, std::vector<GtInputLine>* out_lines, std::
 bool read_gt_file(const std::string& path, std::vector<GtInputLine>* out_lines, std::string* err_msg);
 bool parse_prefix_csv(std::istream& in, std::vector<PrefixRule>* out_rules, std::string* err_msg);
 bool load_prefix_file(const std::string& path, std::vector<PrefixRule>* out_rules, std::string* err_msg);
+bool parse_routing_audit_csv(std::istream& in, std::vector<RoutingAuditRule>* out_rules, std::string* err_msg);
+bool load_routing_audit_file(const std::string& path, std::vector<RoutingAuditRule>* out_rules, std::string* err_msg);
 bool match_longest_prefix(const std::vector<PrefixRule>& rules, const std::string& digits,
                           const PrefixRule** out_rule);
 
@@ -240,6 +279,8 @@ bool match_longest_prefix(const std::vector<PrefixRule>& rules, const std::strin
 // Sets dup_status on every record: valid records are grouped by decoded digits.
 void assign_duplicate_status(std::vector<GtRecord>* records);
 const char* dup_status_name(DupStatus status);
+const char* routing_audit_status_name(RoutingAuditStatus status);
+void apply_routing_audit(InspectorReport* report, const std::vector<RoutingAuditRule>& rules);
 
 InspectorStats compute_stats(const std::vector<GtRecord>& records);
 std::vector<DuplicateFinding> detect_duplicates(const std::vector<GtRecord>& records);
@@ -275,6 +316,8 @@ std::string json_string_literal(const std::string& text);
 std::string trim_text(const std::string& text);
 std::string join_strings(const std::vector<std::string>& parts, const std::string& sep);
 std::string route_label(std::uint32_t opc, std::uint32_t dpc);
+// Masks an identifier while preserving its length (first 3 and last 2 digits for long values).
+std::string mask_identifier_digits(const std::string& digits);
 const char* format_name(GtFormat fmt);
 const char* variant_name(Mtp3Variant variant);
 const char* output_format_name(OutputFormat fmt);

@@ -1,6 +1,6 @@
 // gt_inspector.cpp
 //
-// Parsing layer of the GT inspector (version 1.0.1).
+// Parsing layer of the GT inspector (version 1.0.2).
 //
 // Framing is applied to the hex string in nibbles before any byte conversion, so an
 // offset skips exactly the nibbles requested and the SCCP address always starts on a
@@ -24,6 +24,7 @@
 #include <fstream>
 #include <istream>
 #include <map>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -824,6 +825,99 @@ bool parse_prefix_csv(std::istream& in, std::vector<PrefixRule>* out_rules, std:
         return false;
     }
     return true;
+}
+
+bool parse_routing_audit_csv(std::istream& in, std::vector<RoutingAuditRule>* out_rules, std::string* err_msg) {
+    if (out_rules == nullptr) {
+        set_err(err_msg, "internal error: null routing-audit rule buffer");
+        return false;
+    }
+    out_rules->clear();
+    std::map<std::string, std::size_t> seen;
+    std::string line;
+    std::size_t line_no = 0;
+    bool first_row = true;
+    std::vector<std::string> fields;
+    while (std::getline(in, line)) {
+        ++line_no;
+        const std::string text = trim_text(line);
+        if (text.empty() || text[0] == '#') continue;
+        const std::string where = "line " + std::to_string(line_no) + ": ";
+        if (!split_csv_line(text, &fields)) {
+            set_err(err_msg, where + "unterminated quoted field");
+            return false;
+        }
+        for (std::string& field : fields) field = trim_text(field);
+        std::string prefix_name = fields.empty() ? std::string() : fields[0];
+        for (char& c : prefix_name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (first_row && prefix_name == "prefix") {
+            first_row = false;
+            continue;
+        }
+        first_row = false;
+        if (fields.size() < 4 || fields.size() > 5) {
+            set_err(err_msg, where + "expected prefix,expected_dpc,ssn,action[,notes]");
+            return false;
+        }
+        std::string prefix = fields[0];
+        if (!prefix.empty() && prefix[0] == '+') prefix.erase(0, 1);
+        if (!all_decimal_digits(prefix) || prefix.size() > kMaxGtDigits) {
+            set_err(err_msg, where + "prefix must contain 1 to 15 decimal digits (a leading '+' is allowed)");
+            return false;
+        }
+        auto parse_uint = [](const std::string& value, std::uint32_t max_value, std::uint32_t* out) {
+            if (value.empty() || !all_decimal_digits(value)) return false;
+            std::uint64_t parsed = 0;
+            for (char c : value) {
+                parsed = parsed * 10u + static_cast<unsigned>(c - '0');
+                if (parsed > max_value) return false;
+            }
+            *out = static_cast<std::uint32_t>(parsed);
+            return true;
+        };
+        std::uint32_t expected_dpc = 0;
+        std::uint32_t expected_ssn = 0;
+        if (!parse_uint(fields[1], std::numeric_limits<std::uint32_t>::max(), &expected_dpc)) {
+            set_err(err_msg, where + "expected_dpc must be an unsigned 32-bit decimal point code");
+            return false;
+        }
+        if (!parse_uint(fields[2], 255u, &expected_ssn)) {
+            set_err(err_msg, where + "ssn must be an integer from 0 to 255");
+            return false;
+        }
+        if (fields[3].empty()) {
+            set_err(err_msg, where + "action must not be empty");
+            return false;
+        }
+        const auto prior = seen.find(prefix);
+        if (prior != seen.end()) {
+            set_err(err_msg, where + "duplicate prefix " + prefix + " (first seen on line " +
+                                     std::to_string(prior->second) + ")");
+            return false;
+        }
+        seen.emplace(prefix, line_no);
+        RoutingAuditRule rule;
+        rule.prefix = prefix;
+        rule.expected_dpc = expected_dpc;
+        rule.expected_ssn = static_cast<std::uint8_t>(expected_ssn);
+        rule.action = fields[3];
+        rule.notes = fields.size() > 4 ? fields[4] : std::string();
+        out_rules->push_back(rule);
+    }
+    if (in.bad()) {
+        set_err(err_msg, "I/O error while reading routing-audit table");
+        return false;
+    }
+    return true;
+}
+
+bool load_routing_audit_file(const std::string& path, std::vector<RoutingAuditRule>* out_rules, std::string* err_msg) {
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        set_err(err_msg, "cannot open routing-audit table: " + path);
+        return false;
+    }
+    return parse_routing_audit_csv(file, out_rules, err_msg);
 }
 
 bool load_prefix_file(const std::string& path, std::vector<PrefixRule>* out_rules, std::string* err_msg) {

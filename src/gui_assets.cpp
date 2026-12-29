@@ -21,7 +21,7 @@ const char kIndexHtmlTemplate[] = R"GUIHTML(<!doctype html>
 </head>
 <body>
 <header class="top">
-  <h1>sccp-gt-inspector <span class="ver">v1.0.1</span></h1>
+  <h1>sccp-gt-inspector <span class="ver">v1.0.2</span></h1>
   <p class="badge">Localhost only. Use synthetic or sanitized dumps.</p>
 </header>
 <main>
@@ -50,6 +50,7 @@ const char kIndexHtmlTemplate[] = R"GUIHTML(<!doctype html>
         <select id="framing"><option value="auto" selected>auto</option><option value="raw">raw SCCP address</option><option value="mtp3-itu">mtp3-itu (4-byte label)</option><option value="mtp3-ansi">mtp3-ansi (7-byte label)</option><option value="legacy">legacy (offset + optional MTP3)</option></select>
       </label>
       <label class="check"><input type="checkbox" id="strict"> Strict (reject odd nibble offsets)</label>
+      <label class="check"><input type="checkbox" id="mask-identifiers"> Mask GT digits in results and exports</label>
       <label>Diagram style
         <select id="mermaid-style"><option value="flow">flow</option><option value="sequence">sequence</option><option value="both" selected>both</option></select>
       </label>
@@ -212,6 +213,7 @@ const char kAppJs[] = R"GUIJS((function () {
     offsetValue: byId("offset-value"),
     framing: byId("framing"),
     strict: byId("strict"),
+    maskIdentifiers: byId("mask-identifiers"),
     style: byId("mermaid-style"),
     analyze: byId("analyze"),
     status: byId("status"),
@@ -299,6 +301,7 @@ const char kAppJs[] = R"GUIJS((function () {
     form.set("offset_value", ui.offsetValue.value || "0");
     form.set("framing", ui.framing.value);
     form.set("strict", ui.strict.checked ? "1" : "0");
+    form.set("mask_identifiers", ui.maskIdentifiers.checked ? "1" : "0");
     form.set("mermaid_style", ui.style.value);
 
     fetch("/api/analyze", {
@@ -364,7 +367,7 @@ const char kAppJs[] = R"GUIJS((function () {
     });
   }
 
-  // v1.0.1: duplicate rows are the First and Repeat records of the record-level rule.
+  // v1.0.2: duplicate rows are the First and Repeat records of the record-level rule.
   function duplicateLineSet(report) {
     var set = {};
     (report.records || []).forEach(function (rec) {
@@ -682,7 +685,7 @@ const char kAppJs[] = R"GUIJS((function () {
     [ui.hex, ui.prefix, ui.offsetValue].forEach(function (node) {
       node.addEventListener("input", scheduleAnalyze);
     });
-    [ui.offsetUnit, ui.framing, ui.strict, ui.style].forEach(function (node) {
+    [ui.offsetUnit, ui.framing, ui.strict, ui.maskIdentifiers, ui.style].forEach(function (node) {
       node.addEventListener("change", scheduleAnalyze);
     });
     ui.analyze.addEventListener("click", analyze);

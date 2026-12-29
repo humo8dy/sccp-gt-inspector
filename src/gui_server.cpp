@@ -234,6 +234,10 @@ HttpResponse analyze_form(const std::map<std::string, std::string>& form) {
         }
     }
     cfg.strict = (form_field(form, "strict", "") == "1");
+    const std::string mask_value = form_field(form, "mask_identifiers", "0");
+    if (mask_value != "0" && mask_value != "1") {
+        return json_error(400, "mask_identifiers must be 0 or 1");
+    }
 
     MermaidOptions mermaid;
     const std::string style = form_field(form, "mermaid_style", "both");
@@ -261,7 +265,8 @@ HttpResponse analyze_form(const std::map<std::string, std::string>& form) {
         prefix_label = "pasted prefix table (" + std::to_string(rules.size()) + " rule(s))";
     }
 
-    const InspectorReport report = build_report(lines, cfg, rules, "pasted input", prefix_label);
+    InspectorReport report = build_report(lines, cfg, rules, "pasted input", prefix_label);
+    report.mask_identifiers = (mask_value == "1");
     std::string report_json;
     std::string markdown;
     if (!render_json(&report, &report_json) || !render_markdown_report(&report, &mermaid, &markdown)) {

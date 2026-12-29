@@ -1,0 +1,24 @@
+# sccp-gt-inspector sample GT dump
+# SYNTHETIC DATA ONLY. Digits use reserved or drama-style test ranges and do not represent live numbers or operators.
+#
+# Each record is a 4-byte ITU MTP3 routing label (DPC, OPC, SLS) followed by an SCCP called party address.
+# Routing labels used below:
+#   L1 = 02 48 00 51  -> OPC 1025, DPC 2050, SLS 5
+#   L2 = 01 84 00 32  -> OPC 2050, DPC 1025, SLS 3
+#   L3 = 02 08 E8 13  -> OPC 4000, DPC 2050, SLS 1
+#
+# Demo: sccp-gt-inspector --file data/sample_gt.txt --offset-bytes 4 --extract-mtp3 --prefixes data/sample_prefixes.csv
+
+02 48 00 51 12 06 00 12 08 99 09 10 21 32 43   # R1  GTI4 SSN6 even, 12 digits -> 999001122334, L1
+01 84 00 32 12 08 00 11 88 99 09 10 21 32 F3   # R2  GTI4 SSN8 odd, 11 digits -> 99900112233, L2
+02 08 E8 13 0A 07 05 99 59 55 66 76            # R3  GTI2 SSN7 TT5, 10 digits -> 9995556667, L3
+01 84 00 32 06 08 06 99 89 88 77               # R4  GTI1 SSN8 NAI3, 8 digits -> 99988877, L2
+02 48 00 51 13 01 0A 06 00 12 08 99 09 00 11 21 22  # R5  GTI4 with point code 0x0A01 -> 999000111222, L1
+02 48 00 51 12 06 00 12 08 99 09 10 21 32 43   # R6  duplicate of R1 (same GT and route)
+01 84 00 32 12 06 00 12 08 99 09 10 21 32 43   # R7  same GT as R1 on the reverse route (ping-pong)
+02 48 00 51 12 06 00 12 08 99 09 10 21 32 4    # R8  INVALID: odd number of hex digits
+02 48 00 51 12 06 00 12 08 9G 09 10 21 32 43   # R9  INVALID: non-hex character
+02 48 00 51 12 06 00                           # R10 INVALID: truncated GT header
+02 48                                          # R11 INVALID: header offset exceeds record length
+02 08 E8 13 0E 06 00 72 32 54 76 98            # R12 GTI3 NP7 (E.214-style) even, 8 digits -> 23456789, L3
+02 48 00 51 0A 07 05 44 77 00 09 10 32         # R13 GTI2 unmatched, 12 digits -> 447700900123 (drama range), L1

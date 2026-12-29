@@ -21,6 +21,7 @@ struct CliOptions {
     bool has_file = false;
 
     std::string prefix_file;
+    std::string routing_table_file;
     std::string output_file;
     std::string report_md_file;
 
@@ -30,6 +31,7 @@ struct CliOptions {
 
     bool interactive = false;
     bool no_color = false;
+    bool mask_identifiers = false;
 };
 
 enum class CliStatus { Ok, Help, UsageError, Version };

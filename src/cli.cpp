@@ -154,6 +154,11 @@ CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::str
             out->offset.extract_mtp3 = true;
             continue;
         }
+        if (name == "--mask-identifiers") {
+            if (!reject_flag_value()) return CliStatus::UsageError;
+            out->mask_identifiers = true;
+            continue;
+        }
         if (name == "--no-color") {
             if (!reject_flag_value()) return CliStatus::UsageError;
             out->no_color = true;
@@ -169,6 +174,9 @@ CliStatus parse_cli(int argc, const char* const* argv, CliOptions* out, std::str
             if (!take_value(&value)) return CliStatus::UsageError;
             out->gt_file = value;
             out->has_file = true;
+        } else if (name == "--routing-table") {
+            if (!take_value(&value)) return CliStatus::UsageError;
+            out->routing_table_file = value;
         } else if (name == "--prefixes") {
             if (!take_value(&value)) return CliStatus::UsageError;
             out->prefix_file = value;
@@ -297,14 +305,16 @@ void print_usage(std::ostream& os) {
        << "        Without --strict, an odd nibble offset is kept exact and noted; the SCCP remainder must still be whole bytes.\n"
        << "        --extract-mtp3 is valid only with --framing legacy. Explicit mtp3-itu / mtp3-ansi modes read the label themselves.\n\n"
        << "Analysis:\n"
-       << "  --prefixes PATH              CSV prefix table: prefix,target[,note]\n\n"
+       << "  --prefixes PATH              CSV prefix table: prefix,target[,note]\n"
+       << "  --routing-table PATH         Audit expected DPC/SSN via CSV: prefix,expected_dpc,ssn,action[,notes]\n\n"
        << "Output:\n"
        << "  --format table|json|csv|md|markdown  Output format (default: table)\n"
        << "  --output PATH                Write the main output to PATH instead of stdout\n"
        << "  --report-md PATH             Also write a full Markdown report to PATH\n"
        << "  --mermaid-style flow|sequence|both  Diagram style for Markdown (default: flow)\n"
        << "  --mermaid-max-nodes N        Node and message budget for diagrams, 3-1000 (default: 25)\n"
-       << "  --no-color                   Disable ANSI colours in table output\n\n"
+       << "  --no-color                   Disable ANSI colours in table output\n"
+       << "  --mask-identifiers           Mask decoded GT digits in displayed results and all exports\n\n"
        << "Modes:\n"
        << "  --interactive                Start the interactive menu (type H inside for commands)\n"
        << "  -h, --help                   Show this help\n\n"

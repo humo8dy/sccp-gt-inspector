@@ -32,6 +32,7 @@ struct AnalysisRequest {
     std::string prefix_label;    // shown in the Markdown metadata
     HeaderOffsetConfig offset;   // already validated (see make_offset_config)
     MermaidOptions mermaid;
+    bool mask_identifiers = false;
 };
 
 struct AnalysisResult {
