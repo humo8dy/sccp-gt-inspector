@@ -502,7 +502,7 @@ sha256sum -c SHA256SUMS.txt
 tar -xzf sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz
 ```
 
-The release workflow is being extended with GitHub build-provenance attestations for future tags. The published v1.0.2 assets predate that enhancement. A provenance attestation is not an SBOM or a detached cryptographic signature. See [Privacy and masking](privacy.md), [release details](RELEASES.md), and [SECURITY.md](../SECURITY.md).
+The release workflow is now configured to create GitHub build-provenance attestations for future tags. The published v1.0.2 assets predate that enhancement. A provenance attestation is not an SBOM or a detached cryptographic signature. See [Privacy and masking](privacy.md), [release details](RELEASES.md), and [SECURITY.md](../SECURITY.md).
 
 ## Exit codes
 
