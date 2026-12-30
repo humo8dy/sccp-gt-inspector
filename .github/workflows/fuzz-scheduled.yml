@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
     steps:
@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 1
 
       - name: Prepare apt package cache
-        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ github.workspace }}/.cache/ccache"
 
       - name: Restore fuzz apt package cache
         uses: actions/cache@v4
@@ -42,7 +42,7 @@ jobs:
         id: ccache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/ccache
+          path: ${{ github.workspace }}/.cache/ccache
           key: ccache-clang-fuzz-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
           restore-keys: |
             ccache-clang-fuzz-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
