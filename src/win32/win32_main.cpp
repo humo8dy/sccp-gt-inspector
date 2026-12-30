@@ -667,7 +667,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
         }
         case WM_NOTIFY: {
             const auto* header = reinterpret_cast<const NMHDR*>(lparam);
-            if (header != nullptr && header->idFrom == ID_SUPPORT_KOFI && header->code == NM_CLICK) {
+            if (header != nullptr && header->idFrom == static_cast<UINT_PTR>(ID_SUPPORT_KOFI) && header->code == NM_CLICK) {
                 ShellExecuteW(hwnd, L"open", L"https://ko-fi.com/humo8dy", nullptr, nullptr, SW_SHOWNORMAL);
                 return 0;
             }
