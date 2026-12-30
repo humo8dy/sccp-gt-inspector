@@ -9,16 +9,50 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   linux-release:
     name: Package Linux x86_64 CLI and localhost GUI
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
+      CXX: ccache g++
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare apt package cache
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+
+      - name: Restore Linux release apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: apt-${{ runner.os }}-linux-compiler-v1
+          restore-keys: |
+            apt-${{ runner.os }}-
+
+      - name: Restore Linux release compiler cache
+        id: ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-linux-gcc-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
+          restore-keys: |
+            ccache-linux-gcc-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
+
+      - name: Install ccache
+        run: |
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install --yes --no-install-recommends ccache
+          ccache --zero-stats
 
       - name: Build and verify Linux applications
         run: |
@@ -56,25 +90,58 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Report Linux release compiler-cache statistics
+        if: always()
+        run: ccache --show-stats
+
   windows-release:
     name: Package Windows x86_64 CLI and native Win32 GUI
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare apt package cache
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+
+      - name: Restore MinGW release apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: apt-${{ runner.os }}-mingw-release-v1
+          restore-keys: |
+            apt-${{ runner.os }}-
+
+      - name: Restore MinGW release compiler cache
+        id: ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-mingw-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
+          restore-keys: |
+            ccache-mingw-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
 
       - name: Install MinGW-w64 cross-compilation toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            cmake ninja-build zip binutils-mingw-w64-x86-64 \
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install --yes --no-install-recommends \
+            ccache cmake ninja-build zip binutils-mingw-w64-x86-64 \
             gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+          ccache --zero-stats
 
       - name: Configure Windows Release build
         run: |
           cmake -S . -B build-mingw -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DSCCP_BUILD_CLI=ON \
             -DSCCP_BUILD_TESTS=ON \
             -DSCCP_BUILD_WIN32_GUI=ON
@@ -93,7 +160,7 @@ jobs:
           file "$cli" "$gui"
           for executable in "$cli" "$gui"; do
             if x86_64-w64-mingw32-objdump -p "$executable" | \
-              grep -Eiq 'DLL Name: (libgcc_s_seh-1|libstdc\+\+-6|libwinpthread-1)\.dll'; then
+              grep -Eiq 'DLL Name: (libgcc_s_seh-1|libstdc++-6|libwinpthread-1)\.dll'; then
               echo "Unexpected dynamic MinGW runtime dependency in $executable" >&2
               exit 1
             fi
@@ -132,9 +199,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Report MinGW release compiler-cache statistics
+        if: always()
+        run: ccache --show-stats
+
   publish-release:
     name: Publish GitHub Release and checksums
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs: [linux-release, windows-release]
     permissions:
       contents: write
@@ -145,6 +217,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 1
 
       - name: Download platform packages
         uses: actions/download-artifact@v4
