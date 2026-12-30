@@ -11,7 +11,7 @@ A tag named `vX.Y.Z` triggers `.github/workflows/release.yml`. The workflow
 builds and tests the Linux applications, cross-compiles the Windows
 applications with MinGW-w64, creates the two archives, calculates SHA-256
 checksums, extracts the matching `## X.Y.Z` entry from `CHANGELOG.md`, and
-publishes a GitHub Release. The workflow is being extended with GitHub build-
+publishes a GitHub Release. It is also configured to create GitHub build-
 provenance attestations for future tags; this does not generate an SBOM or a
 separate cryptographic signature.
 
@@ -154,7 +154,7 @@ The currently published release is [v1.0.2](https://github.com/humo8dy/sccp-gt-i
 
 For a future version, prepare a focused change on `main`, update the version metadata and matching `CHANGELOG.md` section, and wait for main-branch CI (Linux, sanitizers, fuzz smoke, and Windows cross-build) to pass. Then push a new annotated version tag. The tag-triggered release workflow builds both platform archives, creates `SHA256SUMS.txt`, extracts release notes from the corresponding changelog section, and publishes the assets automatically.
 
-After a future release, inspect the Actions run and release assets, download the archives plus manifest, and run `sha256sum -c SHA256SUMS.txt` (or the equivalent PowerShell `Get-FileHash` verification). Future tags will also receive GitHub build-provenance attestations once the updated workflow is merged; v1.0.2 was published before that addition. See [the roadmap](roadmap.md) for the separate SBOM/signature work.
+After a future release, inspect the Actions run and release assets, download the archives plus manifest, and run `sha256sum -c SHA256SUMS.txt` (or the equivalent PowerShell `Get-FileHash` verification). Future tags are configured to receive GitHub build-provenance attestations; v1.0.2 was published before that workflow change. See [the roadmap](roadmap.md) for the separate SBOM/signature work.
 
 ## Repository hygiene rules
 

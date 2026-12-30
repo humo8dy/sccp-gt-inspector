@@ -84,7 +84,7 @@ The [v1.0.2 GitHub Release](https://github.com/humo8dy/sccp-gt-inspector/release
 - [Windows x86_64 CLI + native Win32 GUI archive](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/sccp-gt-inspector-1.0.2-windows-x86_64.zip)
 - [SHA256SUMS.txt](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/SHA256SUMS.txt)
 
-Verify the downloaded archive against the manifest before extraction. Release provenance attestations are being added to the workflow for future tagged releases; v1.0.2 predates that workflow enhancement.
+Verify the downloaded archive against the manifest before extraction. The release workflow is configured to attest future tagged artifacts with GitHub build provenance; the published v1.0.2 assets predate that enhancement.
 
 ## Contributors and acknowledgements
 

@@ -70,7 +70,9 @@ Items are ordered by priority. Acceptance criteria describe the minimum evidence
 
 **Problem:** SHA-256 checksums detect accidental corruption, but do not by themselves establish build provenance or provide a complete component inventory/signature.
 
-**Scope:** Generate an SPDX or CycloneDX SBOM for each release and add a verifiable signing path for the binary archives and checksum manifest. The release workflow is being extended with GitHub artifact build-provenance attestations; that attestation is not an SBOM and is not a cryptographic release-file signature.
+**Scope:** Generate an SPDX or CycloneDX SBOM for each release and add a verifiable signing path for the binary archives and checksum manifest. The release workflow is configured to create GitHub artifact build-provenance attestations for future tags; that attestation is not an SBOM and is not a cryptographic release-file signature.
+
+**Current blocker:** the project has not selected an SBOM generator or defined whether the inventory should include only source/runtime components or also compiler, CMake and platform packaging tools. No release-file signing identity or verification policy has been selected. Keep provenance attestations distinct from SBOMs and detached signatures until those decisions are made.
 
 **Acceptance criteria:**
 - The SBOM generator is pinned and its coverage of source, build-time tools, and runtime dependencies is documented.
