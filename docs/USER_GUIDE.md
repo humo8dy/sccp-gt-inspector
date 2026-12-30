@@ -40,7 +40,7 @@ with zero warnings.
 - Optional MTP3 routing label extraction (ITU 4-byte or ANSI 7-byte), flagged as inferred and partial.
 - Framing modes (`--framing legacy|raw|mtp3-itu|mtp3-ansi|auto`) and exact byte or nibble header offsets.
 - Longest-prefix routing from a CSV table, plus opt-in expected DPC/SSN auditing using `--routing-table`.
-- Duplicate classification by decoded GT digits (Unique, First, Repeat), plus ping-pong or loop detection across OPC/DPC pairs.
+- Duplicate classification by decoded GT digits (Unique, First, Repeat), plus heuristic repeated/reverse OPC-DPC route-pair findings. These findings do not establish a signalling loop.
 - Output as aligned terminal table, JSON, CSV, or Markdown.
 - Markdown reports with KPI tables, Mermaid flowcharts (`flowchart LR`) and sequence diagrams, findings, and a full decoded-record table.
 - Interactive menu for loading data, changing offsets at runtime, and exporting reports.
@@ -56,7 +56,7 @@ include/gui_server.hpp     optional GUI: request handling, security checks, sock
 include/gui_assets.hpp     declarations for the embedded GUI front end
 include/gt_model.hpp         portable model layer shared by the GUIs and tests
 src/gt_inspector.cpp       hex handling, header offsets, MTP3, BCD, GT parsing, readers, prefix lookup
-src/gt_analysis.cpp        statistics, duplicate and ping-pong detection, report builder
+src/gt_analysis.cpp        statistics, duplicate classification and heuristic route-pair findings, report builder
 src/gt_export.cpp          Mermaid generation, Markdown, table, JSON, and CSV exporters
 src/cli.cpp                argument parser and usage text
 src/main.cpp               batch mode and interactive menu
@@ -218,7 +218,7 @@ The counters come from the same groups, so they always agree with the rows:
 - `Rows in duplicate groups` = `First` + `Repeat` rows, which is what the Duplicates filter shows;
 - invariants: valid = unique + duplicate hits, and rows in duplicate groups = duplicate hits + duplicate groups.
 
-Route findings (the same GT on the same OPC/DPC pair, or a ping-pong pair) are a separate, more detailed layer. Their records are always duplicate rows, but a duplicate need not have a route finding.
+Route findings (the same GT on the same OPC/DPC pair, or a reverse OPC/DPC pair) are a separate, heuristic detail layer. Their records are always duplicate rows, but a duplicate need not have a route finding. Reverse-pair observations may reflect legitimate response routing; the detector does not correlate timestamps, dialogue state, retransmissions, SSN, TT, NP, or NAI and must not be treated as proof of a loop.
 
 ## Quick start and invocation workflows
 
@@ -297,7 +297,7 @@ At the `Command>` prompt, type `H` to display the menu. Commands accept their ar
 | `S` | Show statistics |
 | `L` | List decoded records |
 | `F` | Inspect a record by its physical input line number |
-| `D` | Show duplicate / route-loop findings |
+| `D` | Show duplicate / heuristic route-pair findings |
 | `E` | Export a Markdown report |
 | `R` | Toggle identifier masking |
 | `T` | Load / replace expected DPC/SSN routing-audit CSV |
@@ -350,7 +350,7 @@ flowchart LR
     end
     subgraph grp_duplicate ["Duplicate Clusters"]
         dup0["GT 999001122334 x2 1025 to 2050 duplicate"]
-        dup1["GT 999001122334 x3 1025 to 2050 / 2050 to 1025 loop suspect"]
+        dup1["GT 999001122334 x3 1025 to 2050 / 2050 to 1025 reverse-pair heuristic"]
     end
     batch --> rt0
     batch --> rt1
@@ -359,7 +359,7 @@ flowchart LR
     batch --> unm
     batch --> inv
     rt1 -.-> dup0
-    rt1 -.->|"loop"| dup1
+    rt1 -.->|"heuristic pair"| dup1
 ```
 
 Mermaid sequence hops (`--mermaid-style sequence`) show the top findings, ordered by
@@ -483,17 +483,17 @@ The `make gui` target builds the server but does not start it. Press Ctrl-C in t
 | Uses `script-src 'self'`, no inline scripts / event handlers, and renders report text with `textContent` | Script injection through input or report text |
 | Browser reads selected files and sends their text; the server does not open arbitrary client paths | Server-side file disclosure |
 
-The GUI is a local single-user tool, not a network service. Requests are handled one at a time. There is no TLS; traffic stays on the loopback interface. Use synthetic or sanitized dumps. The GUI includes an opt-in identifier-masking toggle. Masking is off by default and masks decoded GT digits and long GT prefixes in visible records and reports; it does not sanitize the source input or arbitrary identifiers hidden in files.
+The GUI is a local single-user tool, not a network service. Requests are handled one at a time. There is no TLS; traffic stays on the loopback interface. Use synthetic or sanitized dumps. The GUI includes an opt-in identifier-masking toggle. Masking is off by default and masks successfully decoded GT digits and long GT prefixes in visible records and reports; it does not sanitize source input, arbitrary identifiers hidden in files, or visible OPC/DPC, SSN, short prefixes, and protocol metadata. Do not publish reports based on real subscriber data.
 
-## Release consumption notes (v1.0.2)
+## Published release v1.0.2
 
-The v1.0.2 release is intended to publish platform archives rather than a source-only ZIP/PATCH pair:
+Version 1.0.2 was published on **2026-12-29**. The GitHub Release provides the Linux x86_64 archive, Windows x86_64 archive, and `SHA256SUMS.txt` manifest:
 
-- `sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz` includes the Linux CLI, localhost web GUI, synthetic examples, docs, assets, and license.
-- `sccp-gt-inspector-1.0.2-windows-x86_64.zip` includes the Windows CLI, native Win32 GUI, synthetic examples, docs, assets, and license.
-- `SHA256SUMS.txt` verifies both archives.
+- [Linux CLI + localhost GUI archive](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz)
+- [Windows CLI + native Win32 GUI archive](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/sccp-gt-inspector-1.0.2-windows-x86_64.zip)
+- [SHA256SUMS.txt](https://github.com/humo8dy/sccp-gt-inspector/releases/download/v1.0.2/SHA256SUMS.txt)
 
-After the v1.0.2 tag has passed the Linux and Windows release jobs and the release page is published, download the files from [GitHub Releases](https://github.com/humo8dy/sccp-gt-inspector/releases), then verify them before extracting:
+Download the files from the [v1.0.2 GitHub Release](https://github.com/humo8dy/sccp-gt-inspector/releases/tag/v1.0.2), then verify the archives before extracting:
 
 ```sh
 gh release download v1.0.2 --repo humo8dy/sccp-gt-inspector --dir "$HOME/Downloads/sccp-gt-inspector-v1.0.2"
@@ -502,7 +502,7 @@ sha256sum -c SHA256SUMS.txt
 tar -xzf sccp-gt-inspector-1.0.2-linux-x86_64.tar.gz
 ```
 
-The application does not automatically anonymize source input. Masking is an opt-in presentation/export control, not a de-identification guarantee. See [Privacy and masking](privacy.md) and [SECURITY.md](../SECURITY.md).
+The release workflow is being extended with GitHub build-provenance attestations for future tags. The published v1.0.2 assets predate that enhancement. A provenance attestation is not an SBOM or a detached cryptographic signature. See [Privacy and masking](privacy.md), [release details](RELEASES.md), and [SECURITY.md](../SECURITY.md).
 
 ## Exit codes
 
@@ -512,13 +512,9 @@ The application does not automatically anonymize source input. Masking is an opt
 | 1 | Runtime or parse error (unreadable file, bad prefix table, write failure), or `--strict` with invalid records |
 | 2 | Command-line usage error |
 
-## Roadmap (reviewed 2026-12-29; not a release commitment)
+## Roadmap
 
-- Parse the Service Information Octet and full MSU framing so MTP3 routing is no longer inferred.
-- Support multi-record captures with per-record offsets.
-- Add a configurable table of SSN names and translation-type meanings.
-- Extend duplicate detection to a time window when timestamps are present.
-- Package for Arch Linux (PKGBUILD) and add a CI workflow that runs `make test` under sanitizers.
+The dated, prioritized roadmap is maintained in [docs/roadmap.md](roadmap.md). It distinguishes planned capture ingestion, loop-detection improvements, report snapshots/coverage, Docker packaging, and provenance/SBOM work from capabilities shipped in v1.0.2.
 
 
 ## Expected routing audit (v1.0.2)
