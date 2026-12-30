@@ -11,75 +11,207 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only PR updates supersede one another; main runs are never cancelled in progress.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  identity:
-    name: Verify repository-owner Git identity
-    runs-on: ubuntu-latest
+  linux:
+    name: Linux CLI, model, GUI, and sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      code_changed: ${{ steps.changes.outputs.code_changed }}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
+      CXX: ccache g++
     steps:
-      - name: Check out full history
+      - name: Check out full history for identity verification
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Reject incorrect owner noreply IDs
+      - name: Reject incorrect repository-owner Git identities
         shell: bash
         run: bash scripts/check-owner-identity.sh
 
-  linux:
-    name: Linux CLI, model, GUI, and sanitizers
-    needs: identity
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - name: Detect docs-only changes
+        id: changes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changed_files="$RUNNER_TEMP/changed-files.txt"
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+              echo "PR base commit is unavailable; running the full CI suite."
+              echo "code_changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git diff --name-only --no-renames "${PR_BASE_SHA}...${GITHUB_SHA}" > "$changed_files"
+          elif [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]] ||
+               ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            echo "No usable before-commit; running the full CI suite."
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            git diff --name-only --no-renames "$BEFORE_SHA" "$GITHUB_SHA" > "$changed_files"
+          fi
+
+          code_changed=false
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              .github/workflows/*)
+                # Workflow configuration must always exercise the full CI path.
+                code_changed=true
+                break
+                ;;
+              *.md|docs/*|LICENSE|assets/*)
+                ;;
+              *)
+                # Workflow files and every non-documentation path always run CI.
+                code_changed=true
+                break
+                ;;
+            esac
+          done < "$changed_files"
+
+          echo "code_changed=$code_changed" >> "$GITHUB_OUTPUT"
+          if [[ "$code_changed" == "true" ]]; then
+            echo "Code/configuration changes detected; running all build and test steps."
+            cat "$changed_files"
+          else
+            echo "Documentation-only change; identity verification ran, heavy build/test steps will be skipped."
+            cat "$changed_files"
+          fi
+
+      - name: Prepare apt package cache
+        if: steps.changes.outputs.code_changed == 'true'
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ github.workspace }}/.cache/ccache"
+
+      - name: Restore apt package cache
+        if: steps.changes.outputs.code_changed == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: apt-${{ runner.os }}-linux-compiler-v1
+          restore-keys: |
+            apt-${{ runner.os }}-
+
+      - name: Restore GCC compiler cache
+        if: steps.changes.outputs.code_changed == 'true'
+        id: ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/ccache
+          key: ccache-linux-gcc-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
+          restore-keys: |
+            ccache-linux-gcc-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
+
+      - name: Install ccache
+        if: steps.changes.outputs.code_changed == 'true'
+        run: |
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install --yes --no-install-recommends ccache
+          ccache --zero-stats
+          echo "Restored ccache archive: ${{ steps.ccache.outputs.cache-hit }}"
 
       - name: Build Linux CLI
+        if: steps.changes.outputs.code_changed == 'true'
         run: make --jobs="$(nproc)" all
 
       - name: Run CLI and portable model tests
+        if: steps.changes.outputs.code_changed == 'true'
         run: make test model-test
 
       - name: Build and test optional localhost GUI
+        if: steps.changes.outputs.code_changed == 'true'
         run: make --jobs="$(nproc)" gui gui-test
 
       - name: Run AddressSanitizer and UndefinedBehaviorSanitizer tests
+        if: steps.changes.outputs.code_changed == 'true'
         run: |
           make BUILD_DIR=build-sanitize \
             CXXFLAGS='-std=c++17 -Wall -Wextra -Wpedantic -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined' \
             test model-test gui-test
 
       - name: Build and smoke-test parser fuzz target
+        if: steps.changes.outputs.code_changed == 'true'
         run: |
           cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DSCCP_BUILD_CLI=OFF -DSCCP_BUILD_TESTS=OFF -DSCCP_BUILD_FUZZER=ON
           cmake --build build-fuzz --target parser_fuzz --parallel
           mkdir -p build-fuzz/corpus
           cp data/sample_gt.txt build-fuzz/corpus/sample_gt.txt
           ./build-fuzz/parser_fuzz -runs=2000 build-fuzz/corpus
 
+      - name: Generate main-branch GCC coverage artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changes.outputs.code_changed == 'true'
+        uses: ./.github/actions/coverage-report
+
+      - name: Report GCC compiler-cache statistics
+        if: steps.changes.outputs.code_changed == 'true'
+        run: ccache --show-stats
+
   windows-mingw:
     name: Windows x86_64 MinGW-w64 cross-build
-    needs: identity
-    runs-on: ubuntu-latest
+    needs: linux
+    if: ${{ always() && needs.linux.outputs.code_changed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare apt package cache
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ github.workspace }}/.cache/ccache"
+
+      - name: Restore MinGW apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: apt-${{ runner.os }}-mingw-toolchain-v1
+          restore-keys: |
+            apt-${{ runner.os }}-
+
+      - name: Restore MinGW compiler cache
+        id: ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cache/ccache
+          key: ccache-mingw-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
+          restore-keys: |
+            ccache-mingw-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
 
       - name: Install cross-compilation toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            cmake ninja-build binutils-mingw-w64-x86-64 \
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install --yes --no-install-recommends \
+            ccache cmake ninja-build binutils-mingw-w64-x86-64 \
             gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+          ccache --zero-stats
+          echo "Restored ccache archive: ${{ steps.ccache.outputs.cache-hit }}"
 
       - name: Configure Windows Release build
         run: |
           cmake -S . -B build-mingw -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DSCCP_BUILD_CLI=ON \
             -DSCCP_BUILD_TESTS=ON \
             -DSCCP_BUILD_WIN32_GUI=ON
@@ -98,8 +230,11 @@ jobs:
         run: |
           for executable in build-mingw/sccp-gt-inspector.exe build-mingw/sccp-gt-win32.exe; do
             if x86_64-w64-mingw32-objdump -p "$executable" | \
-              grep -Eiq 'DLL Name: (libgcc_s_seh-1|libstdc\+\+-6|libwinpthread-1)\.dll'; then
+              grep -Eiq 'DLL Name: (libgcc_s_seh-1|libstdc++-6|libwinpthread-1)\.dll'; then
               echo "Unexpected dynamic MinGW runtime dependency in $executable" >&2
               exit 1
             fi
           done
+
+      - name: Report MinGW compiler-cache statistics
+        run: ccache --show-stats
