@@ -1,7 +1,7 @@
 // win32_main.cpp
 //
 // Native Win32 front end for sccp-gt-inspector. It uses only Win32 system libraries
-// (user32, gdi32, comctl32, comdlg32, kernel32) and no web view, HTTP server, or
+// (user32, gdi32, comctl32, comdlg32, shell32, kernel32) and no web view, HTTP server, or
 // third-party GUI framework.
 //
 // Decoding, BCD and MTP3/SCCP slicing, longest-prefix routing, duplicate detection
