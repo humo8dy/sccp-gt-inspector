@@ -15,8 +15,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  identity:
+    name: Verify repository-owner Git identity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Reject incorrect owner noreply IDs
+        shell: bash
+        run: bash scripts/check-owner-identity.sh
+
   linux:
     name: Linux CLI, model, GUI, and sanitizers
+    needs: identity
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -48,6 +62,7 @@ jobs:
 
   windows-mingw:
     name: Windows x86_64 MinGW-w64 cross-build
+    needs: identity
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
