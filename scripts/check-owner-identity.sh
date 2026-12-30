@@ -6,7 +6,7 @@ invalid=0
 
 while IFS=$'\t' read -r commit_sha author_email committer_email; do
   for identity_email in "$author_email" "$committer_email"; do
-    if [[ "$identity_email" =~ ^([0-9]+\+)?humo8dy@users\.noreply\.github\.com$ ]] &&
+    if [[ "$identity_email" =~ ^.+\+humo8dy@users\.noreply\.github\.com$ ]] &&
        [[ "$identity_email" != "$expected_email" ]]; then
       printf 'Invalid repository-owner GitHub noreply identity in %s: %s\n' \
         "$commit_sha" "$identity_email" >&2
