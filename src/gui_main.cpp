@@ -26,7 +26,7 @@ void print_gui_usage(std::ostream& os) {
        << "The token is sent with analysis requests. If a reload loses the token,\n"
        << "reopen the URL printed in the server terminal. Press Ctrl-C to stop.\n\n"
        << "Mermaid is not downloaded or bundled. Without --mermaid-js, diagram source is shown.\n"
-       << "Use synthetic or sanitized dumps only; the GUI does not redact input data.\n\n"
+       << "Use synthetic or sanitized dumps only; optional masking does not sanitize the original input.\n\n"
        << "Exit codes: 0 normal stop, 1 setup or runtime error, 2 usage error.\n";
 }
 

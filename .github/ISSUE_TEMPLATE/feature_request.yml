@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest a capability or protocol improvement.
+title: "feature: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Synthetic data only.** Do not attach live captures, production routing tables, IMSIs, MSISDNs, Global Titles, or customer data.
+  - type: checkboxes
+    id: data-policy
+    attributes:
+      label: Data policy
+      options:
+        - label: I will use synthetic examples and fixtures only.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What workflow or protocol gap should be addressed?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Synthetic examples and compatibility notes
+      description: Use invented GTs and point codes; mention existing flags or export consumers affected.

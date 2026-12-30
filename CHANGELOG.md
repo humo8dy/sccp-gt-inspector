@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.2
+
+Privacy controls, release packaging hardening, and parser fuzz-test scaffolding. Existing input flags and export columns/formats remain compatible; the new masking flag is opt-in.
+
+### Added
+
+- `--mask-identifiers` masks decoded GT digit strings in terminal output, interactive details/findings, JSON, CSV, Markdown, and Mermaid. The option is off by default. The web GUI and native Win32 GUI expose matching toggles; interactive CLI mode uses `R`.
+- Masking retains the first three and last two digits for GTs longer than five digits, replaces middle digits with `*`, and fully masks shorter GTs. Short route prefixes (five digits or fewer), OPC/DPC, SSN, and protocol metadata remain visible.
+- JSON exports include `identifiers_masked`; existing JSON/CSV fields and ordering remain unchanged.
+- `docs/privacy.md` explains the masking scope and limitations. `docs/analysis-limitations.md` documents existing loop-detection behavior and unsupported capture-ingestion features.
+- `--routing-table PATH` imports an expected-route CSV (`prefix,expected_dpc,ssn,action[,notes]`) and compares valid decoded records using longest-prefix matching. It reports match, mismatch, no-entry, and insufficient-data outcomes. The interactive CLI adds `T` to load this table; CSV audit columns are appended and JSON gains `routing_audit`.
+- An opt-in Clang libFuzzer parser harness is available through `-DSCCP_BUILD_FUZZER=ON`, with a seed corpus copied from the synthetic sample input.
+
+### Fixed / Release
+
+- The Windows release linkage check now rejects the specific dynamic MinGW runtime DLLs (`libgcc`, `libstdc++`, and `libwinpthread`) rather than every DLL whose name begins with `lib`.
+- Release archives include the README, SECURITY.md, docs, assets, synthetic fixtures, and platform binaries. Release notes are extracted from this changelog section, and `gh release create` is given an explicit repository and verified tag.
+- Current version metadata is aligned to 1.0.2 across CMake, CLI/library, embedded web GUI, and native Win32 title.
+
+### Validation and known gaps
+
+- Added masking regression checks for table, JSON, CSV, Markdown, Mermaid, GUI response output, and the GUI model.
+- PCAP/PCAPNG ingestion, timestamp-aware multi-hop cycle detection, severity-aware SSN/TT/NP/NAI rules, and golden-file snapshots are not implemented in this release. The fuzzer is a harness/smoke target, not a claim of exhaustive fuzz coverage.
+- Masking applies to successfully decoded GT digits, long GT prefixes, duplicate/audit findings, and raw-hex fields in JSON. It is not a substitute for sanitizing source captures or arbitrary identifier-bearing text.
+
 ## 1.0.1
 
 Fixes and clarifications for the parser, the duplicate model and the reports, found while

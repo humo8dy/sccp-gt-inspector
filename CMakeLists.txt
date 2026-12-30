@@ -14,7 +14,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(sccp-gt-inspector VERSION 1.0.1 LANGUAGES CXX)
+project(sccp-gt-inspector VERSION 1.0.2 LANGUAGES CXX)
 
 if(WIN32)
   enable_language(RC)
@@ -27,6 +27,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(SCCP_BUILD_CLI "Build the console CLI" ON)
 option(SCCP_BUILD_TESTS "Build the unit tests" ON)
 option(SCCP_BUILD_WIN32_GUI "Build the native Win32 GUI (Windows only)" ON)
+option(SCCP_BUILD_FUZZER "Build the Clang libFuzzer parser harness (opt-in)" OFF)
 
 # Portable core, shared by the CLI, the tests and the Win32 GUI.
 add_library(sccp_core STATIC
@@ -90,4 +91,21 @@ if(WIN32 AND SCCP_BUILD_WIN32_GUI)
     # executable free of MinGW runtime DLLs, so it runs on a clean Windows machine.
     target_link_options(sccp-gt-win32 PRIVATE -municode -static -static-libgcc -static-libstdc++)
   endif()
+endif()
+
+if(SCCP_BUILD_FUZZER)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "SCCP_BUILD_FUZZER requires Clang/libFuzzer")
+  endif()
+  add_executable(parser_fuzz
+    fuzz/parser_fuzz.cpp
+    src/gt_inspector.cpp
+    src/gt_analysis.cpp
+    src/gt_export.cpp
+    src/cli.cpp
+    src/gt_model.cpp)
+  target_include_directories(parser_fuzz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(parser_fuzz PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+  target_link_options(parser_fuzz PRIVATE -fsanitize=fuzzer,address,undefined)
+  sccp_enable_warnings(parser_fuzz)
 endif()

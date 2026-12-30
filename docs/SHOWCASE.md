@@ -24,6 +24,8 @@ A visual overview of the C++17 SCCP Global Title Inspector: the parsing pipeline
 
 ![sccp-gt-inspector v1.0.1 pipeline banner](../assets/banner.svg)
 
+> Historical visual showcase for v1.0.1. The optional GT masking controls were added in v1.0.2 and are not depicted in these v1.0.1 mockups.
+
 ## Shared architecture
 
 ![Shared C++17 core architecture showing the CLI, localhost GUI and Win32 GUI using one parser and analysis pipeline](../assets/architecture.svg)

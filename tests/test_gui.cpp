@@ -263,6 +263,7 @@ void test_analysis_rejects_bad_input() {
         {"bad prefix row", "hex=02+48&prefix=999%2CA%0A99x%2CB"},
         {"bad percent encoding", "hex=02%ZZ"},
         {"bad framing", "hex=02+48&framing=bogus"},
+        {"bad masking value", "hex=02+48&mask_identifiers=yes"},
     };
     for (const Case& c : cases) {
         const HttpResponse res = handle_request(post_request(c.body), state);
@@ -319,7 +320,14 @@ void test_framing_field_and_duplicate_status() {
     EXPECT_TRUE(dup.body.find("\"dup_status\": \"first\"") != kNpos);
     EXPECT_TRUE(dup.body.find("\"dup_status\": \"repeat\"") != kNpos);
     EXPECT_TRUE(dup.body.find("\"duplicate_rows\": 2") != kNpos);
-    EXPECT_TRUE(dup.body.find("\"tool\": {\"name\": \"sccp-gt-inspector\", \"version\": \"1.0.1\"}") != kNpos);
+    EXPECT_TRUE(dup.body.find("\"tool\": {\"name\": \"sccp-gt-inspector\", \"version\": \"1.0.2\"}") != kNpos);
+
+    HttpResponse masked = handle_request(
+        post_request("hex=12+06+00+12+08+99+09+10+21+32+43&framing=raw&mask_identifiers=1"), state);
+    EXPECT_TRUE(masked.status == 200);
+    EXPECT_TRUE(masked.body.find("999001122334") == kNpos);
+    EXPECT_TRUE(masked.body.find("999*******34") != kNpos);
+    EXPECT_TRUE(masked.body.find("\"identifiers_masked\": true") != kNpos);
 }
 
 }  // namespace

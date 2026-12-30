@@ -83,6 +83,7 @@ bool emit_outputs(const InspectorReport& report, const CliOptions& opts, std::st
 
 int run_batch(const CliOptions& opts) {
     std::vector<PrefixRule> rules;
+    std::vector<RoutingAuditRule> routing_rules;
     std::vector<GtInputLine> lines;
     std::string err;
     std::string prefix_label = "none";
@@ -94,6 +95,11 @@ int run_batch(const CliOptions& opts) {
             return kExitRuntime;
         }
         prefix_label = opts.prefix_file;
+    }
+    if (!opts.routing_table_file.empty() &&
+        !load_routing_audit_file(opts.routing_table_file, &routing_rules, &err)) {
+        std::cerr << "error: " << err << "\n";
+        return kExitRuntime;
     }
 
     if (opts.has_hex) {
@@ -110,7 +116,9 @@ int run_batch(const CliOptions& opts) {
         input_label = opts.gt_file;
     }
 
-    const InspectorReport report = build_report(lines, opts.offset, rules, input_label, prefix_label);
+    InspectorReport report = build_report(lines, opts.offset, rules, input_label, prefix_label);
+    report.mask_identifiers = opts.mask_identifiers;
+    apply_routing_audit(&report, routing_rules);
     if (!emit_outputs(report, opts, &err)) {
         std::cerr << "error: " << err << "\n";
         return kExitRuntime;
@@ -129,6 +137,7 @@ int run_batch(const CliOptions& opts) {
 struct Session {
     CliOptions options;
     std::vector<PrefixRule> rules;
+    std::vector<RoutingAuditRule> routing_rules;
     std::vector<GtInputLine> lines;
     std::string input_label = "none";
     std::string prefix_label = "none";
@@ -138,6 +147,8 @@ struct Session {
 void rebuild(Session& session) {
     session.report = build_report(session.lines, session.options.offset, session.rules,
                                   session.input_label, session.prefix_label);
+    session.report.mask_identifiers = session.options.mask_identifiers;
+    apply_routing_audit(&session.report, session.routing_rules);
 }
 
 std::string trim_copy(const std::string& text) {
@@ -175,7 +186,9 @@ void print_menu(std::ostream& os) {
        << "  C  toggle strict byte-alignment handling\n"
        << "  S  show statistics           L  list decoded records\n"
        << "  F  inspect a record by line  D  show duplicate / loop findings\n"
-       << "  E  export Markdown report    H  menu    Q  quit\n"
+       << "  E  export Markdown report    R  toggle identifier masking\n"
+       << "  T  load expected DPC/SSN routing audit CSV\n"
+       << "  H  menu    Q  quit\n"
        << "  Note: use CLI --offset-nibbles for exact nibble offsets; --framing selects explicit framing modes.\n";
 }
 
@@ -195,7 +208,8 @@ void print_findings(std::ostream& os, const InspectorReport& report) {
     }
     for (std::size_t i = 0; i < report.findings.size(); ++i) {
         const DuplicateFinding& f = report.findings[i];
-        os << "#" << (i + 1) << "  " << (f.ping_pong ? "ping-pong " : "duplicate ") << f.gt_digits
+        os << "#" << (i + 1) << "  " << (f.ping_pong ? "ping-pong " : "duplicate ")
+           << (report.mask_identifiers ? mask_identifier_digits(f.gt_digits) : f.gt_digits)
            << "  x" << f.occurrences;
         if (!f.route_pair.empty()) {
             os << "  route " << f.route_pair;
@@ -204,10 +218,10 @@ void print_findings(std::ostream& os, const InspectorReport& report) {
     }
 }
 
-void print_record_detail(std::ostream& os, const GtRecord& r) {
+void print_record_detail(std::ostream& os, const GtRecord& r, bool mask_identifiers) {
     os << "Line " << r.line_no << " | valid: " << (r.valid ? "yes" : "no") << " | format: "
        << format_name(r.format) << "\n";
-    os << "  raw hex       : " << r.raw_hex << "\n";
+    os << "  raw hex       : " << (mask_identifiers ? std::string("[redacted]") : r.raw_hex) << "\n";
     os << "  header offset : " << r.header_offset_bytes << " byte(s), skipped "
        << (r.skipped_header_hex.empty() ? std::string("-") : r.skipped_header_hex) << "\n";
     if (r.mtp3.valid) {
@@ -217,10 +231,12 @@ void print_record_detail(std::ostream& os, const GtRecord& r) {
     os << "  AI " << static_cast<unsigned>(r.address_indicator) << ", GTI " << static_cast<unsigned>(r.gti)
        << ", SSN " << (r.has_ssn ? std::to_string(static_cast<unsigned>(r.ssn)) : std::string("-")) << "\n";
     if (!r.digits.empty()) {
-        os << "  digits        : " << r.digits << "\n";
+        os << "  digits        : " << (mask_identifiers ? mask_identifier_digits(r.digits) : r.digits) << "\n";
     }
     if (r.matched) {
-        os << "  route         : " << r.route_target << " (prefix " << r.matched_prefix << ")\n";
+        const std::string prefix = mask_identifiers && r.matched_prefix.size() > 5
+                                       ? mask_identifier_digits(r.matched_prefix) : r.matched_prefix;
+        os << "  route         : " << r.route_target << " (prefix " << prefix << ")\n";
     }
     for (const std::string& issue : r.issues) {
         os << "  issue         : " << issue << "\n";
@@ -240,6 +256,13 @@ int run_interactive(const CliOptions& opts) {
         if (load_prefix_file(opts.prefix_file, &fresh, &msg)) {
             session.rules = fresh;
             session.prefix_label = opts.prefix_file;
+        } else {
+            std::cout << "warning: " << msg << "\n";
+        }
+    }
+    if (!opts.routing_table_file.empty()) {
+        if (load_routing_audit_file(opts.routing_table_file, &session.routing_rules, &msg)) {
+            std::cout << "loaded " << session.routing_rules.size() << " routing audit rule(s)\n";
         } else {
             std::cout << "warning: " << msg << "\n";
         }
@@ -391,7 +414,7 @@ int run_interactive(const CliOptions& opts) {
                 bool found = false;
                 for (const GtRecord& r : session.report.records) {
                     if (r.line_no == wanted) {
-                        print_record_detail(std::cout, r);
+                        print_record_detail(std::cout, r, session.report.mask_identifiers);
                         found = true;
                         break;
                     }
@@ -419,6 +442,29 @@ int run_interactive(const CliOptions& opts) {
                     break;
                 }
                 std::cout << "report written to " << path << "\n";
+                break;
+            }
+            case 'T': {
+                std::string path;
+                if (!command_argument(line, "Routing audit CSV path: ", &path)) {
+                    running = false;
+                    break;
+                }
+                std::vector<RoutingAuditRule> fresh;
+                if (!load_routing_audit_file(path, &fresh, &msg)) {
+                    std::cout << "error: " << msg << "\n";
+                    break;
+                }
+                session.routing_rules = fresh;
+                rebuild(session);
+                std::cout << "loaded " << fresh.size() << " routing audit rule(s)\n";
+                break;
+            }
+            case 'R': {
+                session.options.mask_identifiers = !session.options.mask_identifiers;
+                rebuild(session);
+                std::cout << "Identifier masking: "
+                          << (session.options.mask_identifiers ? "on" : "off") << "\n";
                 break;
             }
             case 'Q': {

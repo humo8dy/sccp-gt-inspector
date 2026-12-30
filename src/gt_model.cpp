@@ -1,6 +1,6 @@
 // gt_model.cpp
 //
-// Portable model layer (version 1.0.1). Every decision the GUIs make about parsing,
+// Portable model layer (version 1.0.2). Every decision the GUIs make about parsing,
 // framing, validation, routing and duplicates goes through the core library; this file
 // only arranges the results for display.
 
@@ -137,6 +137,7 @@ AnalysisResult run_analysis(const AnalysisRequest& request) {
 
     const std::string prefix_label = request.prefix_label.empty() ? std::string("none") : request.prefix_label;
     result.report = build_report(lines, request.offset, rules, request.input_label, prefix_label);
+    result.report.mask_identifiers = request.mask_identifiers;
 
     // Duplicate rows are exactly the First and Repeat records of the duplicate rule.
     result.duplicate_flags.assign(result.report.records.size(), false);
@@ -199,12 +200,15 @@ std::vector<std::string> record_columns(const AnalysisResult& result, std::size_
     cells.push_back(std::to_string(rec.line_no));
     cells.push_back(rec.valid ? "yes" : "no");
     cells.push_back(format_name(rec.format));
-    cells.push_back(rec.digits.empty() ? std::string("-") : rec.digits);
+    cells.push_back(rec.digits.empty() ? std::string("-") :
+                    (result.report.mask_identifiers ? mask_identifier_digits(rec.digits) : rec.digits));
     cells.push_back(rec.mtp3.valid ? std::to_string(rec.mtp3.opc) : std::string("-"));
     cells.push_back(rec.mtp3.valid ? std::to_string(rec.mtp3.dpc) : std::string("-"));
     cells.push_back(rec.mtp3.valid ? std::to_string(static_cast<unsigned>(rec.mtp3.sls)) : std::string("-"));
     cells.push_back(dup_status_name(rec.dup_status));
-    cells.push_back(rec.matched ? rec.matched_prefix : std::string("-"));
+    cells.push_back(rec.matched ? (result.report.mask_identifiers && rec.matched_prefix.size() > 5
+                                       ? mask_identifier_digits(rec.matched_prefix) : rec.matched_prefix)
+                                : std::string("-"));
     cells.push_back(rec.matched ? rec.route_target : std::string("-"));
     const std::string framing = framing_cell(rec);
     cells.push_back(framing.empty() ? std::string("-") : framing);

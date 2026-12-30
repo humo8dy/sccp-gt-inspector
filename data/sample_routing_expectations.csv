@@ -1,0 +1,4 @@
+prefix,expected_dpc,ssn,action,notes
+99900,2050,6,allow,Synthetic base route
+999001,1025,8,review,Synthetic more-specific override
+447700,2050,7,deny,Synthetic isolated test prefix

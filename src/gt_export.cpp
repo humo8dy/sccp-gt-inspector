@@ -195,6 +195,14 @@ std::string diagram_route_text(const std::string& route_pair) {
 
 }  // namespace
 
+std::string mask_identifier_digits(const std::string& digits) {
+    if (digits.empty()) return digits;
+    // Short GTs are fully hidden; longer values retain three leading and two
+    // trailing digits while preserving original length for structural analysis.
+    if (digits.size() <= 5) return std::string(digits.size(), '*');
+    return digits.substr(0, 3) + std::string(digits.size() - 5, '*') + digits.substr(digits.size() - 2);
+}
+
 // ---------------------------------------------------------------------------
 // Names
 // ---------------------------------------------------------------------------
@@ -371,7 +379,7 @@ bool render_mermaid_diagram(const InspectorReport* report, const MermaidOptions*
         }
         FlowNode node;
         node.id = "dup" + std::to_string(i);
-        node.label = "GT " + sanitize_mermaid_label(finding.gt_digits, 20) + " x" +
+        node.label = "GT " + sanitize_mermaid_label(report->mask_identifiers ? mask_identifier_digits(finding.gt_digits) : finding.gt_digits, 20) + " x" +
                      std::to_string(finding.occurrences) + " " + diagram_route_text(finding.route_pair) +
                      (finding.ping_pong ? " loop suspect" : " duplicate");
         node.group = "duplicate";
@@ -507,9 +515,10 @@ bool render_mermaid_sequence(const InspectorReport* report, const MermaidOptions
                                            ? std::string("no routing label")
                                            : diagram_route_text(finding.route_pair);
 
-        say("C->>G: GT " + sanitize_mermaid_label(finding.gt_digits, 20) + " (" + route_text + ")");
+        say("C->>G: GT " + sanitize_mermaid_label(report->mask_identifiers ? mask_identifier_digits(finding.gt_digits) : finding.gt_digits, 20) + " (" + route_text + ")");
         if (first.matched) {
-            say("G->>R: prefix " + sanitize_mermaid_label(first.matched_prefix, 16) + " to " +
+            say("G->>R: prefix " + sanitize_mermaid_label(report->mask_identifiers && first.matched_prefix.size() > 5
+                    ? mask_identifier_digits(first.matched_prefix) : first.matched_prefix, 16) + " to " +
                 sanitize_mermaid_label(first.route_target, 32));
         } else {
             say("G->>R: no prefix match");
@@ -554,6 +563,7 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
     os << "## 1. Metadata and Offset Summary\n\n";
     os << "| Field | Value |\n| --- | --- |\n";
     os << "| Input | " << md_cell(report->input_label) << " |\n";
+    os << "| Identifier masking | " << (report->mask_identifiers ? "enabled" : "disabled") << " |\n";
     os << "| Prefix table | " << md_cell(report->prefix_label) << " |\n";
     os << "| Framing mode | " << framing_name(cfg.framing) << " |\n";
     os << "| Requested offset | " << requested << (cfg.nibble_unit ? " nibble(s)" : " byte(s)") << " |\n";
@@ -608,7 +618,7 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
         os << "| --- | --- | --- | --- | --- | --- | --- |\n";
         for (std::size_t i = 0; i < report->findings.size(); ++i) {
             const DuplicateFinding& f = report->findings[i];
-            os << "| " << (i + 1) << " | " << md_cell(f.gt_digits) << " | "
+            os << "| " << (i + 1) << " | " << (report->mask_identifiers ? mask_identifier_digits(f.gt_digits) : f.gt_digits) << " | "
                << (f.ping_pong ? "ping-pong" : "duplicate") << " | " << md_cell(f.route_pair) << " | "
                << f.occurrences << " | " << md_cell(record_lines_text(*report, f.record_indices)) << " | "
                << md_cell(f.detail) << " |\n";
@@ -616,7 +626,32 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
         os << "\n";
     }
 
-    os << "## 5. Decoded GT Records\n\n";
+    if (!report->routing_audit_findings.empty()) {
+        const RoutingAuditStats& audit = report->routing_audit_stats;
+        os << "## 5. Expected Routing Table Audit\n\n";
+        os << "| Matches | Mismatches | No table entry | Insufficient observed data |\n";
+        os << "| ---: | ---: | ---: | ---: |\n";
+        os << "| " << audit.matches << " | " << audit.mismatches << " | " << audit.no_entry
+           << " | " << audit.insufficient_data << " |\n\n";
+        os << "| Line | GT digits | Status | Prefix | Expected DPC | Observed DPC | Expected SSN | Observed SSN | Action | Detail |\n";
+        os << "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |\n";
+        for (const RoutingAuditFinding& finding : report->routing_audit_findings) {
+            const std::string gt = report->mask_identifiers ? mask_identifier_digits(finding.gt_digits) : finding.gt_digits;
+            os << "| " << finding.line_no << " | " << md_cell(gt) << " | "
+               << routing_audit_status_name(finding.status) << " | "
+               << md_cell(report->mask_identifiers && finding.matched_prefix.size() > 5
+                              ? mask_identifier_digits(finding.matched_prefix) : finding.matched_prefix) << " | "
+               << finding.expected_dpc << " | "
+               << (finding.has_observed_dpc ? std::to_string(finding.observed_dpc) : std::string("-")) << " | "
+               << static_cast<unsigned>(finding.expected_ssn) << " | "
+               << (finding.has_observed_ssn ? std::to_string(static_cast<unsigned>(finding.observed_ssn)) : std::string("-"))
+               << " | " << md_cell(finding.action) << " | " << md_cell(finding.detail) << " |\n";
+        }
+        os << "\n";
+    }
+
+    os << (report->routing_audit_findings.empty() ? "## 5. Decoded GT Records\n\n"
+                                                  : "## 6. Decoded GT Records\n\n");
     if (report->records.empty()) {
         os << "_No GT records were supplied._\n\n";
     } else {
@@ -637,11 +672,13 @@ bool render_markdown_report(const InspectorReport* report, const MermaidOptions*
                << (shows_np_es(r) ? std::to_string(r.numbering_plan) : std::string("-")) << " | "
                << (shows_np_es(r) ? std::to_string(r.encoding_scheme) : std::string("-")) << " | "
                << (shows_nai(r) ? std::to_string(r.nature_of_address) : std::string("-")) << " | "
-               << md_cell(r.digits) << " | "
+               << md_cell(report->mask_identifiers ? mask_identifier_digits(r.digits) : r.digits) << " | "
                << (r.mtp3.valid ? std::to_string(r.mtp3.opc) : std::string("-")) << " | "
                << (r.mtp3.valid ? std::to_string(r.mtp3.dpc) : std::string("-")) << " | "
                << (r.mtp3.valid ? std::to_string(static_cast<unsigned>(r.mtp3.sls)) : std::string("-")) << " | "
-               << r.header_offset_nibbles << " | " << md_cell(r.matched_prefix) << " | "
+               << r.header_offset_nibbles << " | "
+               << md_cell(report->mask_identifiers && r.matched_prefix.size() > 5
+                              ? mask_identifier_digits(r.matched_prefix) : r.matched_prefix) << " | "
                << md_cell(r.route_target) << " | " << md_cell(record_notes(r)) << " |\n";
         }
         os << "\nMTP3 columns are inferred from the framing bytes (partial framing). "
@@ -669,12 +706,15 @@ bool render_table(const InspectorReport* report, bool color, std::string* out) {
         row.push_back(std::to_string(r.line_no));
         row.push_back(yes_no(r.valid));
         row.push_back(format_name(r.format));
-        row.push_back(r.digits.empty() ? std::string("-") : r.digits);
+        row.push_back(r.digits.empty() ? std::string("-") :
+                       (report->mask_identifiers ? mask_identifier_digits(r.digits) : r.digits));
         row.push_back(r.mtp3.valid ? std::to_string(r.mtp3.opc) : std::string("-"));
         row.push_back(r.mtp3.valid ? std::to_string(r.mtp3.dpc) : std::string("-"));
         row.push_back(r.mtp3.valid ? std::to_string(static_cast<unsigned>(r.mtp3.sls)) : std::string("-"));
         row.push_back(dup_status_name(r.dup_status));
-        row.push_back(r.matched ? r.matched_prefix : std::string("-"));
+        row.push_back(r.matched ? (report->mask_identifiers && r.matched_prefix.size() > 5
+                                       ? mask_identifier_digits(r.matched_prefix) : r.matched_prefix)
+                                : std::string("-"));
         row.push_back(r.matched ? r.route_target : std::string("-"));
         const std::string framing = framing_text(r);
         row.push_back(framing.empty() ? std::string("-") : framing);
@@ -724,6 +764,16 @@ bool render_table(const InspectorReport* report, bool color, std::string* out) {
        << s.matched << " | unmatched " << s.unmatched << " | unique " << s.unique_digits
        << " | duplicate hits " << s.duplicates << " | duplicate rows " << s.duplicate_rows
        << " | route findings " << report->findings.size() << "\n";
+    if (!report->routing_audit_findings.empty()) {
+        const RoutingAuditStats& audit = report->routing_audit_stats;
+        os << "Routing audit | matches " << audit.matches << " | mismatches " << audit.mismatches
+           << " | no entry " << audit.no_entry << " | insufficient data " << audit.insufficient_data << "\n";
+        for (const RoutingAuditFinding& finding : report->routing_audit_findings) {
+            const std::string gt = report->mask_identifiers ? mask_identifier_digits(finding.gt_digits) : finding.gt_digits;
+            os << "  line " << finding.line_no << " GT " << gt << " : "
+               << routing_audit_status_name(finding.status) << " - " << finding.detail << "\n";
+        }
+    }
 
     *out = os.str();
     return true;
@@ -754,6 +804,7 @@ bool render_json(const InspectorReport* report, std::string* out) {
     os << "  \"mtp3\": {\"extract\": " << true_false(cfg.extract_mtp3)
        << ", \"variant\": " << json_str(variant_name(cfg.mtp3_variant)) << ", \"inferred\": true},\n";
     os << "  \"strict\": " << true_false(cfg.strict) << ",\n";
+    os << "  \"identifiers_masked\": " << true_false(report->mask_identifiers) << ",\n";
     os << "  \"stats\": {\"total\": " << s.total << ", \"valid\": " << s.valid << ", \"invalid\": " << s.invalid
        << ", \"matched\": " << s.matched << ", \"unmatched\": " << s.unmatched
        << ", \"unique_digits\": " << s.unique_digits
@@ -786,7 +837,7 @@ bool render_json(const InspectorReport* report, std::string* out) {
         os << ", \"odd_flag\": " << (shows_nai(r) ? true_false(r.odd_flag) : "null");
         os << ", \"ssn\": " << (r.has_ssn ? std::to_string(r.ssn) : std::string("null"));
         os << ", \"point_code\": " << (r.has_point_code ? std::to_string(r.point_code) : std::string("null"));
-        os << ", \"digits\": " << json_str(r.digits);
+        os << ", \"digits\": " << json_str(report->mask_identifiers ? mask_identifier_digits(r.digits) : r.digits);
         os << ", \"padding_octets\": " << r.padding_octets;
         os << ", \"header_offset_nibbles\": " << r.header_offset_nibbles;
         os << ", \"header_offset_bytes\": " << r.header_offset_bytes;
@@ -797,7 +848,8 @@ bool render_json(const InspectorReport* report, std::string* out) {
         } else {
             os << ", \"mtp3\": {\"valid\": false}";
         }
-        os << ", \"matched_prefix\": " << (r.matched ? json_str(r.matched_prefix) : std::string("null"));
+        os << ", \"matched_prefix\": " << (r.matched ? json_str(report->mask_identifiers && r.matched_prefix.size() > 5
+            ? mask_identifier_digits(r.matched_prefix) : r.matched_prefix) : std::string("null"));
         os << ", \"route_target\": " << (r.matched ? json_str(r.route_target) : std::string("null"));
         os << ", \"issues\": " << json_str_array(r.issues);
         os << ", \"warnings\": " << json_str_array(r.warnings) << "}";
@@ -814,14 +866,39 @@ bool render_json(const InspectorReport* report, std::string* out) {
             }
         }
         os << (i == 0 ? "\n" : ",\n");
-        os << "    {\"gt_digits\": " << json_str(f.gt_digits)
+        os << "    {\"gt_digits\": " << json_str(report->mask_identifiers ? mask_identifier_digits(f.gt_digits) : f.gt_digits)
            << ", \"route_pair\": " << json_str(f.route_pair)
            << ", \"occurrences\": " << f.occurrences
            << ", \"ping_pong\": " << true_false(f.ping_pong)
            << ", \"record_lines\": [" << join_strings(line_numbers, ", ") << "]"
            << ", \"detail\": " << json_str(f.detail) << "}";
     }
-    os << (report->findings.empty() ? "]\n" : "\n  ]\n");
+    os << (report->findings.empty() ? "],\n" : "\n  ],\n");
+    const RoutingAuditStats& audit = report->routing_audit_stats;
+    os << "  \"routing_audit\": {\n"
+       << "    \"stats\": {\"matches\": " << audit.matches
+       << ", \"mismatches\": " << audit.mismatches
+       << ", \"no_entry\": " << audit.no_entry
+       << ", \"insufficient_data\": " << audit.insufficient_data << "},\n"
+       << "    \"findings\": [";
+    for (std::size_t i = 0; i < report->routing_audit_findings.size(); ++i) {
+        const RoutingAuditFinding& finding = report->routing_audit_findings[i];
+        const std::string gt = report->mask_identifiers ? mask_identifier_digits(finding.gt_digits) : finding.gt_digits;
+        os << (i == 0 ? "\n" : ",\n")
+           << "      {\"line\": " << finding.line_no
+           << ", \"gt_digits\": " << json_str(gt)
+           << ", \"status\": " << json_str(routing_audit_status_name(finding.status))
+           << ", \"prefix\": " << json_str(report->mask_identifiers && finding.matched_prefix.size() > 5
+                   ? mask_identifier_digits(finding.matched_prefix) : finding.matched_prefix)
+           << ", \"expected_dpc\": " << (finding.matched_prefix.empty() ? "null" : std::to_string(finding.expected_dpc))
+           << ", \"observed_dpc\": " << (finding.has_observed_dpc ? std::to_string(finding.observed_dpc) : "null")
+           << ", \"expected_ssn\": " << (finding.matched_prefix.empty() ? "null" : std::to_string(static_cast<unsigned>(finding.expected_ssn)))
+           << ", \"observed_ssn\": " << (finding.has_observed_ssn ? std::to_string(static_cast<unsigned>(finding.observed_ssn)) : "null")
+           << ", \"action\": " << json_str(finding.action)
+           << ", \"notes\": " << json_str(finding.notes)
+           << ", \"detail\": " << json_str(finding.detail) << "}";
+    }
+    os << (report->routing_audit_findings.empty() ? "]\n  }\n" : "\n    ]\n  }\n");
     os << "}\n";
 
     *out = os.str();
@@ -840,7 +917,8 @@ bool render_csv(const InspectorReport* report, std::string* out) {
     os << "line,valid,dup_status,framing_used,format,gti,address_indicator,translation_type,numbering_plan,"
           "encoding_scheme,nature_of_address,odd_flag,ssn,digits,digit_count,padding_octets,opc,dpc,sls,"
           "header_offset_nibbles,header_offset_bytes,matched_prefix,route_target,framing_issues,framing_notes,"
-          "issues,warnings\n";
+          "issues,warnings,audit_status,audit_prefix,audit_expected_dpc,audit_observed_dpc,"
+          "audit_expected_ssn,audit_observed_ssn,audit_action,audit_notes,audit_detail\n";
 
     for (const GtRecord& r : report->records) {
         std::vector<std::string> f;
@@ -857,7 +935,7 @@ bool render_csv(const InspectorReport* report, std::string* out) {
         f.push_back(shows_nai(r) ? std::to_string(r.nature_of_address) : std::string());
         f.push_back(shows_nai(r) ? std::string(true_false(r.odd_flag)) : std::string());
         f.push_back(r.has_ssn ? std::to_string(r.ssn) : std::string());
-        f.push_back(r.digits);
+        f.push_back(report->mask_identifiers ? mask_identifier_digits(r.digits) : r.digits);
         f.push_back(std::to_string(r.digits.size()));
         f.push_back(std::to_string(r.padding_octets));
         f.push_back(r.mtp3.valid ? std::to_string(r.mtp3.opc) : std::string());
@@ -865,12 +943,31 @@ bool render_csv(const InspectorReport* report, std::string* out) {
         f.push_back(r.mtp3.valid ? std::to_string(static_cast<unsigned>(r.mtp3.sls)) : std::string());
         f.push_back(std::to_string(r.header_offset_nibbles));
         f.push_back(std::to_string(r.header_offset_bytes));
-        f.push_back(r.matched ? r.matched_prefix : std::string());
+        f.push_back(r.matched ? (report->mask_identifiers && r.matched_prefix.size() > 5
+                                   ? mask_identifier_digits(r.matched_prefix) : r.matched_prefix) : std::string());
         f.push_back(r.matched ? r.route_target : std::string());
         f.push_back(join_strings(r.framing_issues, "; "));
         f.push_back(join_strings(r.framing_notes, "; "));
         f.push_back(join_strings(r.issues, "; "));
         f.push_back(join_strings(r.warnings, "; "));
+        const RoutingAuditFinding* audit_finding = nullptr;
+        for (const RoutingAuditFinding& candidate : report->routing_audit_findings) {
+            if (candidate.line_no == r.line_no) { audit_finding = &candidate; break; }
+        }
+        if (audit_finding != nullptr) {
+            f.push_back(routing_audit_status_name(audit_finding->status));
+            f.push_back(report->mask_identifiers && audit_finding->matched_prefix.size() > 5
+                            ? mask_identifier_digits(audit_finding->matched_prefix) : audit_finding->matched_prefix);
+            f.push_back(audit_finding->matched_prefix.empty() ? std::string() : std::to_string(audit_finding->expected_dpc));
+            f.push_back(audit_finding->has_observed_dpc ? std::to_string(audit_finding->observed_dpc) : std::string());
+            f.push_back(audit_finding->matched_prefix.empty() ? std::string() : std::to_string(static_cast<unsigned>(audit_finding->expected_ssn)));
+            f.push_back(audit_finding->has_observed_ssn ? std::to_string(static_cast<unsigned>(audit_finding->observed_ssn)) : std::string());
+            f.push_back(audit_finding->action);
+            f.push_back(audit_finding->notes);
+            f.push_back(audit_finding->detail);
+        } else {
+            for (int i = 0; i < 9; ++i) f.emplace_back();
+        }
 
         for (std::size_t i = 0; i < f.size(); ++i) {
             if (i > 0) {

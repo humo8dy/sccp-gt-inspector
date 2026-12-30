@@ -35,7 +35,7 @@ using winui::utf8_to_wide;
 using winui::wide_to_utf8;
 
 constexpr wchar_t kWindowClass[] = L"SccpGtInspectorWin32";
-constexpr wchar_t kAppTitle[] = L"sccp-gt-inspector 1.0.1";
+constexpr wchar_t kAppTitle[] = L"sccp-gt-inspector 1.0.2";
 constexpr std::size_t kMaxHexFileBytes = 8u * 1024u * 1024u;
 constexpr std::size_t kMaxPrefixFileBytes = 256u * 1024u;
 constexpr WPARAM kEditLimitChars = 16u * 1024u * 1024u;
@@ -53,6 +53,7 @@ enum ControlId : int {
     ID_OFFSET_NIBBLES,
     ID_MTP3_COMBO,
     ID_STRICT,
+    ID_MASK_IDENTIFIERS,
     ID_LOAD_HEX,
     ID_LOAD_PREFIX,
     ID_ANALYZE,
@@ -81,6 +82,7 @@ struct AppState {
     HWND mtp3_label = nullptr;
     HWND mtp3_combo = nullptr;
     HWND strict_check = nullptr;
+    HWND mask_check = nullptr;
     HWND load_hex = nullptr;
     HWND load_prefix = nullptr;
     HWND analyze = nullptr;
@@ -204,6 +206,7 @@ void build_controls(AppState& st) {
     st.mtp3_label = add_child(st, L"STATIC", L"Framing:", SS_LEFT | SS_CENTERIMAGE, 0, 0);
     st.mtp3_combo = add_child(st, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, ID_MTP3_COMBO);
     st.strict_check = add_child(st, L"BUTTON", L"Strict", BS_AUTOCHECKBOX | WS_TABSTOP, 0, ID_STRICT);
+    st.mask_check = add_child(st, L"BUTTON", L"Mask GT digits", BS_AUTOCHECKBOX | WS_TABSTOP, 0, ID_MASK_IDENTIFIERS);
     st.load_hex = add_child(st, L"BUTTON", L"Load File...", BS_PUSHBUTTON | WS_TABSTOP, 0, ID_LOAD_HEX);
     st.load_prefix = add_child(st, L"BUTTON", L"Load Prefixes CSV...", BS_PUSHBUTTON | WS_TABSTOP, 0, ID_LOAD_PREFIX);
     st.analyze = add_child(st, L"BUTTON", L"Analyze", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, ID_ANALYZE);
@@ -263,6 +266,9 @@ void build_controls(AppState& st) {
     if (st.strict_check != nullptr) {
         SendMessageW(st.strict_check, BM_SETCHECK, BST_UNCHECKED, 0);
     }
+    if (st.mask_check != nullptr) {
+        SendMessageW(st.mask_check, BM_SETCHECK, BST_UNCHECKED, 0);
+    }
 }
 
 void setup_columns(AppState& st) {
@@ -309,16 +315,17 @@ void layout(AppState& st) {
         }
         tx += control_width + gap;
     };
-    place_tool(st.offset_label, px(80, dpi), row);
-    place_tool(st.offset_edit, px(56, dpi), row);
-    place_tool(st.offset_bytes, px(64, dpi), row);
-    place_tool(st.offset_nibbles, px(84, dpi), row);
-    place_tool(st.mtp3_label, px(62, dpi), row);
-    place_tool(st.mtp3_combo, px(132, dpi), px(140, dpi));
-    place_tool(st.strict_check, px(70, dpi), row);
-    place_tool(st.load_hex, px(120, dpi), row);
-    place_tool(st.load_prefix, px(168, dpi), row);
-    place_tool(st.analyze, px(90, dpi), row);
+    place_tool(st.offset_label, px(76, dpi), row);
+    place_tool(st.offset_edit, px(50, dpi), row);
+    place_tool(st.offset_bytes, px(50, dpi), row);
+    place_tool(st.offset_nibbles, px(72, dpi), row);
+    place_tool(st.mtp3_label, px(54, dpi), row);
+    place_tool(st.mtp3_combo, px(112, dpi), px(140, dpi));
+    place_tool(st.strict_check, px(56, dpi), row);
+    place_tool(st.mask_check, px(90, dpi), row);
+    place_tool(st.load_hex, px(100, dpi), row);
+    place_tool(st.load_prefix, px(150, dpi), row);
+    place_tool(st.analyze, px(80, dpi), row);
 
     // Body: input and summary, record list, then report. Heights share the space left
     // between the toolbar and the status line.
@@ -537,6 +544,7 @@ void on_analyze(AppState& st) {
     request.prefix_label = st.prefix_text.empty() ? std::string("none") : wide_to_utf8(st.prefix_name);
     request.offset = offset;
     request.mermaid.style = gti::MermaidStyle::Both;
+    request.mask_identifiers = SendMessageW(st.mask_check, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
     st.result = model::run_analysis(request);
     if (!st.result.ok) {

@@ -1,6 +1,6 @@
 // gt_analysis.cpp
 //
-// Analysis layer (version 1.0.1).
+// Analysis layer (version 1.0.2).
 //
 // Duplicate rule, used by every duplicate figure in the report:
 //   * only valid records are compared
@@ -33,6 +33,74 @@ const char* dup_status_name(DupStatus status) {
         case DupStatus::Repeat: return "repeat";
     }
     return "n/a";
+}
+
+const char* routing_audit_status_name(RoutingAuditStatus status) {
+    switch (status) {
+        case RoutingAuditStatus::Match: return "match";
+        case RoutingAuditStatus::Mismatch: return "mismatch";
+        case RoutingAuditStatus::NoEntry: return "no-entry";
+        case RoutingAuditStatus::InsufficientData: return "insufficient-data";
+    }
+    return "insufficient-data";
+}
+
+void apply_routing_audit(InspectorReport* report, const std::vector<RoutingAuditRule>& rules) {
+    if (report == nullptr) return;
+    report->routing_audit_findings.clear();
+    report->routing_audit_stats = RoutingAuditStats{};
+    if (rules.empty()) return;
+
+    for (const GtRecord& record : report->records) {
+        if (!record.valid || record.digits.empty()) continue;
+        const RoutingAuditRule* selected = nullptr;
+        for (const RoutingAuditRule& rule : rules) {
+            if (rule.prefix.empty() || rule.prefix.size() > record.digits.size()) continue;
+            if (record.digits.compare(0, rule.prefix.size(), rule.prefix) != 0) continue;
+            if (selected == nullptr || rule.prefix.size() > selected->prefix.size()) selected = &rule;
+        }
+
+        RoutingAuditFinding finding;
+        finding.line_no = record.line_no;
+        finding.gt_digits = record.digits;
+        if (selected == nullptr) {
+            finding.status = RoutingAuditStatus::NoEntry;
+            finding.detail = "no routing-table prefix matched this GT";
+            ++report->routing_audit_stats.no_entry;
+        } else {
+            finding.matched_prefix = selected->prefix;
+            finding.action = selected->action;
+            finding.notes = selected->notes;
+            finding.expected_dpc = selected->expected_dpc;
+            finding.expected_ssn = selected->expected_ssn;
+            finding.has_observed_dpc = record.mtp3.valid;
+            finding.observed_dpc = record.mtp3.dpc;
+            finding.has_observed_ssn = record.has_ssn;
+            finding.observed_ssn = record.ssn;
+
+            if (!finding.has_observed_dpc || !finding.has_observed_ssn) {
+                finding.status = RoutingAuditStatus::InsufficientData;
+                std::vector<std::string> missing;
+                if (!finding.has_observed_dpc) missing.push_back("MTP3 DPC");
+                if (!finding.has_observed_ssn) missing.push_back("SCCP SSN");
+                finding.detail = "cannot fully compare: missing observed " + join_strings(missing, " and ");
+                ++report->routing_audit_stats.insufficient_data;
+            } else if (finding.observed_dpc != finding.expected_dpc ||
+                       finding.observed_ssn != finding.expected_ssn) {
+                finding.status = RoutingAuditStatus::Mismatch;
+                std::vector<std::string> differences;
+                if (finding.observed_dpc != finding.expected_dpc) differences.push_back("DPC differs");
+                if (finding.observed_ssn != finding.expected_ssn) differences.push_back("SSN differs");
+                finding.detail = join_strings(differences, "; ");
+                ++report->routing_audit_stats.mismatches;
+            } else {
+                finding.status = RoutingAuditStatus::Match;
+                finding.detail = "observed DPC and SSN match the selected longest-prefix entry";
+                ++report->routing_audit_stats.matches;
+            }
+        }
+        report->routing_audit_findings.push_back(std::move(finding));
+    }
 }
 
 void assign_duplicate_status(std::vector<GtRecord>* records) {

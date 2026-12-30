@@ -4,6 +4,7 @@
 // is involved, so these run on Linux and Windows alike.
 
 #include "gt_model.hpp"
+#include "cli.hpp"
 
 #include <iostream>
 #include <string>
@@ -236,7 +237,42 @@ void test_filter_labels() {
 
 }  // namespace
 
+void test_cli_mask_flag() {
+    const char* enabled_args[] = {"sccp-gt-inspector", "--hex", "12 06", "--mask-identifiers"};
+    CliOptions enabled;
+    std::string error;
+    EXPECT_TRUE(parse_cli(4, enabled_args, &enabled, &error) == CliStatus::Ok);
+    EXPECT_TRUE(enabled.mask_identifiers);
+
+    const char* default_args[] = {"sccp-gt-inspector", "--hex", "12 06"};
+    CliOptions defaults;
+    EXPECT_TRUE(parse_cli(3, default_args, &defaults, &error) == CliStatus::Ok);
+    EXPECT_TRUE(!defaults.mask_identifiers);
+
+    const char* value_args[] = {"sccp-gt-inspector", "--hex", "12 06", "--mask-identifiers=yes"};
+    EXPECT_TRUE(parse_cli(4, value_args, &defaults, &error) == CliStatus::UsageError);
+
+    const char* routing_args[] = {"sccp-gt-inspector", "--hex", "12 06", "--routing-table", "data/sample_routing_expectations.csv"};
+    CliOptions routing;
+    EXPECT_TRUE(parse_cli(5, routing_args, &routing, &error) == CliStatus::Ok);
+    EXPECT_TRUE(routing.routing_table_file == "data/sample_routing_expectations.csv");
+}
+
+void test_model_identifier_masking() {
+    AnalysisRequest request;
+    request.hex_text = "12 06 00 12 08 99 09 10 21 32 43";
+    request.offset.framing = FramingMode::Raw;
+    request.mask_identifiers = true;
+    const AnalysisResult result = run_analysis(request);
+    EXPECT_TRUE(result.ok);
+    EXPECT_TRUE(result.report.mask_identifiers);
+    const std::vector<std::string> cells = record_columns(result, 0);
+    EXPECT_TRUE(cells.size() > 3 && cells[3] == "999*******34");
+}
+
 int main() {
+    test_model_identifier_masking();
+    test_cli_mask_flag();
     test_offset_validation();
     test_prefix_validation();
     test_pipeline_matches_cli_counts();

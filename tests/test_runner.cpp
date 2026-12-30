@@ -374,7 +374,7 @@ HeaderOffsetConfig make_cfg(std::size_t nibbles, bool nibble_unit, FramingMode m
 }
 
 void test_v101_version_and_framing_names() {
-    EXPECT_TRUE(std::string(kToolVersion) == "1.0.1");
+    EXPECT_TRUE(std::string(kToolVersion) == "1.0.2");
     EXPECT_TRUE(std::string(kToolName) == "sccp-gt-inspector");
     EXPECT_TRUE(std::string(framing_name(FramingMode::Auto)) == "auto");
     FramingMode mode = FramingMode::Legacy;
@@ -557,12 +557,155 @@ void test_v101_duplicates_consistent() {
     EXPECT_TRUE(has_text(json, "\"duplicate_rows\": 2"));
     EXPECT_TRUE(has_text(json, "\"dup_status\": \"first\""));
     EXPECT_TRUE(has_text(json, "\"dup_status\": \"repeat\""));
-    EXPECT_TRUE(has_text(json, "\"version\": \"1.0.1\""));
+    EXPECT_TRUE(has_text(json, "\"version\": \"1.0.2\""));
 
     std::string md;
     EXPECT_TRUE(render_markdown_report(&report, nullptr, &md));
     EXPECT_TRUE(has_text(md, "| Rows in duplicate groups | 2 |"));
     EXPECT_TRUE(has_text(md, "| Duplicate hits (repeats) | 1 |"));
+}
+
+void test_identifier_masking_exports() {
+    std::vector<GtInputLine> lines = {
+        {1, "12 06 00 12 08 99 09 10 21 32 43"},
+        {2, "12 06 00 12 08 99 09 10 21 32 43"},
+    };
+    std::vector<PrefixRule> rules = {{"999", "SYNTHETIC-ROUTE", "synthetic"}};
+    InspectorReport report = build_report(lines, HeaderOffsetConfig{0, false, false, Mtp3Variant::Itu, false,
+                                      FramingMode::Raw}, rules, "synthetic input", "synthetic table");
+    EXPECT_TRUE(report.records.size() == 2 && report.records[0].digits == "999001122334");
+
+    const std::string masked = mask_identifier_digits("999001122334");
+    EXPECT_TRUE(masked == "999*******34");
+    EXPECT_TRUE(masked.size() == 12);
+    EXPECT_TRUE(mask_identifier_digits("12345") == "*****");
+
+    // Default behavior remains backward compatible and unmasked.
+    std::string json;
+    EXPECT_TRUE(render_json(&report, &json));
+    EXPECT_TRUE(has_text(json, "999001122334"));
+
+    report.mask_identifiers = true;
+    const std::string full = "999001122334";
+    EXPECT_TRUE(render_json(&report, &json));
+    EXPECT_TRUE(!has_text(json, full) && has_text(json, masked));
+    EXPECT_TRUE(has_text(json, "\"identifiers_masked\": true"));
+
+    std::string csv;
+    EXPECT_TRUE(render_csv(&report, &csv));
+    EXPECT_TRUE(!has_text(csv, full) && has_text(csv, masked));
+
+    std::string table;
+    EXPECT_TRUE(render_table(&report, false, &table));
+    EXPECT_TRUE(!has_text(table, full) && has_text(table, masked));
+
+    MermaidOptions options;
+    options.style = MermaidStyle::Both;
+    std::string markdown;
+    EXPECT_TRUE(render_markdown_report(&report, &options, &markdown));
+    EXPECT_TRUE(!has_text(markdown, full) && has_text(markdown, masked));
+    EXPECT_TRUE(has_text(markdown, "Identifier masking | enabled"));
+
+    std::string flow;
+    EXPECT_TRUE(render_mermaid_diagram(&report, &options, &flow));
+    EXPECT_TRUE(!has_text(flow, full));
+    std::string sequence;
+    EXPECT_TRUE(render_mermaid_sequence(&report, &options, &sequence));
+    EXPECT_TRUE(!has_text(sequence, full));
+}
+
+void test_routing_audit_csv_and_longest_prefix() {
+    std::string err;
+    std::vector<RoutingAuditRule> rules;
+    std::istringstream csv(
+        "prefix,expected_dpc,ssn,action,notes\n"
+        "999,10,6,allow,Synthetic base route\n"
+        "999012,20,8,review,Synthetic more-specific route\n");
+    EXPECT_TRUE(parse_routing_audit_csv(csv, &rules, &err));
+    EXPECT_TRUE(rules.size() == 2);
+    EXPECT_TRUE(rules[0].prefix == "999" && rules[1].prefix == "999012");
+
+    InspectorReport report;
+    GtRecord match;
+    match.line_no = 1;
+    match.valid = true;
+    match.digits = "9990123456";
+    match.mtp3.valid = true;
+    match.mtp3.dpc = 20;
+    match.has_ssn = true;
+    match.ssn = 8;
+    report.records.push_back(match);
+
+    GtRecord mismatch;
+    mismatch.line_no = 2;
+    mismatch.valid = true;
+    mismatch.digits = "9998123456";
+    mismatch.mtp3.valid = true;
+    mismatch.mtp3.dpc = 11;
+    mismatch.has_ssn = true;
+    mismatch.ssn = 6;
+    report.records.push_back(mismatch);
+
+    GtRecord no_entry;
+    no_entry.line_no = 3;
+    no_entry.valid = true;
+    no_entry.digits = "4477001234";
+    no_entry.mtp3.valid = true;
+    no_entry.mtp3.dpc = 10;
+    no_entry.has_ssn = true;
+    no_entry.ssn = 6;
+    report.records.push_back(no_entry);
+
+    GtRecord insufficient;
+    insufficient.line_no = 4;
+    insufficient.valid = true;
+    insufficient.digits = "9990456789";
+    report.records.push_back(insufficient);
+
+    apply_routing_audit(&report, rules);
+    EXPECT_TRUE(report.routing_audit_findings.size() == 4);
+    EXPECT_TRUE(report.routing_audit_stats.matches == 1);
+    EXPECT_TRUE(report.routing_audit_stats.mismatches == 1);
+    EXPECT_TRUE(report.routing_audit_stats.no_entry == 1);
+    EXPECT_TRUE(report.routing_audit_stats.insufficient_data == 1);
+    EXPECT_TRUE(report.routing_audit_findings[0].status == RoutingAuditStatus::Match);
+    EXPECT_TRUE(report.routing_audit_findings[0].matched_prefix == "999012");
+    EXPECT_TRUE(report.routing_audit_findings[1].status == RoutingAuditStatus::Mismatch);
+    EXPECT_TRUE(report.routing_audit_findings[1].matched_prefix == "999");
+    EXPECT_TRUE(report.routing_audit_findings[2].status == RoutingAuditStatus::NoEntry);
+    EXPECT_TRUE(report.routing_audit_findings[3].status == RoutingAuditStatus::InsufficientData);
+
+    std::string json;
+    EXPECT_TRUE(render_json(&report, &json));
+    EXPECT_TRUE(has_text(json, "\"status\": \"match\""));
+    EXPECT_TRUE(has_text(json, "\"status\": \"no-entry\""));
+    std::string csv_out;
+    EXPECT_TRUE(render_csv(&report, &csv_out));
+    EXPECT_TRUE(has_text(csv_out, "audit_status,audit_prefix"));
+    EXPECT_TRUE(has_text(csv_out, "match,999012"));
+
+    // Masking also protects long prefixes in audit findings and the raw hex dump in JSON.
+    report.mask_identifiers = true;
+    report.records[0].raw_hex = "AABBCC9990123456";  // Source hex is not part of any report export.
+    report.routing_audit_findings[0].gt_digits = "9990123456";
+    std::string masked_json;
+    EXPECT_TRUE(render_json(&report, &masked_json));
+    EXPECT_TRUE(!has_text(masked_json, "9990123456"));
+    EXPECT_TRUE(has_text(masked_json, "999*****56"));
+    EXPECT_TRUE(has_text(masked_json, "999*12"));
+    EXPECT_TRUE(!has_text(masked_json, "AABBCC9990123456"));
+    std::string masked_csv;
+    EXPECT_TRUE(render_csv(&report, &masked_csv));
+    EXPECT_TRUE(!has_text(masked_csv, "9990123456"));
+    EXPECT_TRUE(has_text(masked_csv, "999*12"));
+    std::string masked_md;
+    EXPECT_TRUE(render_markdown_report(&report, nullptr, &masked_md));
+    EXPECT_TRUE(!has_text(masked_md, "9990123456") && has_text(masked_md, "999*12"));
+
+    std::istringstream bad_dpc("999,999999999999999999999999999999999,6,allow\n");
+    EXPECT_TRUE(!parse_routing_audit_csv(bad_dpc, &rules, &err));
+    std::istringstream duplicate_prefix("999,10,6,allow\n999,11,6,deny\n");
+    EXPECT_TRUE(!parse_routing_audit_csv(duplicate_prefix, &rules, &err));
 }
 
 void test_v101_prefix_csv_matching() {
@@ -627,6 +770,8 @@ int main() {
     test_v101_15_digit_boundary();
     test_v101_duplicates_consistent();
     test_v101_prefix_csv_matching();
+    test_identifier_masking_exports();
+    test_routing_audit_csv_and_longest_prefix();
 
     std::cout << g_checks << " checks, " << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;
