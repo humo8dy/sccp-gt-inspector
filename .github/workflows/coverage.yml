@@ -1,8 +1,6 @@
 name: Coverage report
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: '41 3 * * 1'
   workflow_dispatch:
@@ -11,41 +9,54 @@ permissions:
   contents: read
 
 concurrency:
-  group: coverage-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   linux-coverage:
     name: Linux GCC coverage report
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
+      CXX: ccache g++
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Install gcovr
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends gcovr
-
-      - name: Build and run all Linux suites with coverage instrumentation
-        run: |
-          make BUILD_DIR=build-coverage \
-            CXXFLAGS='-std=c++17 -Wall -Wextra -Wpedantic -O0 -g --coverage' \
-            --jobs="$(nproc)" all gui test model-test gui-test
-
-      - name: Generate coverage reports
-        run: |
-          mkdir -p coverage
-          gcovr --root . --filter 'src/' --exclude 'src/win32/' \
-            --txt-summary --xml coverage/coverage.xml \
-            --html-details coverage/index.html
-
-      - name: Upload coverage report
-        uses: actions/upload-artifact@v4
         with:
-          name: sccp-gt-inspector-coverage
-          path: |
-            coverage/coverage.xml
-            coverage/index.html
-          if-no-files-found: error
-          retention-days: 30
+          fetch-depth: 1
+
+      - name: Prepare apt package cache
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+
+      - name: Restore coverage apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: apt-${{ runner.os }}-linux-coverage-v1
+          restore-keys: |
+            apt-${{ runner.os }}-
+
+      - name: Restore GCC coverage compiler cache
+        id: ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-linux-coverage-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
+          restore-keys: |
+            ccache-linux-coverage-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
+
+      - name: Install ccache
+        run: |
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install --yes --no-install-recommends ccache
+          ccache --zero-stats
+          echo "Restored ccache archive: ${{ steps.ccache.outputs.cache-hit }}"
+
+      - name: Build and upload coverage report
+        uses: ./.github/actions/coverage-report
+
+      - name: Report GCC coverage compiler-cache statistics
+        run: ccache --show-stats
