@@ -11,6 +11,7 @@ permissions:
   contents: read
 
 concurrency:
+  # Only PR updates supersede one another; main runs are never cancelled in progress.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
