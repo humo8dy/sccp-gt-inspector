@@ -12,7 +12,7 @@ Privacy controls, release packaging hardening, and parser fuzz-test scaffolding.
 - `docs/privacy.md` explains the masking scope and limitations. `docs/analysis-limitations.md` documents existing loop-detection behavior and unsupported capture-ingestion features.
 - `--routing-table PATH` imports an expected-route CSV (`prefix,expected_dpc,ssn,action[,notes]`) and compares valid decoded records using longest-prefix matching. It reports match, mismatch, no-entry, and insufficient-data outcomes. The interactive CLI adds `T` to load this table; CSV audit columns are appended and JSON gains `routing_audit`.
 - An opt-in Clang libFuzzer parser harness is available through `-DSCCP_BUILD_FUZZER=ON`, with a seed corpus copied from the synthetic sample input.
-- **Contributors:** GitHub attributes the v1.0.2 implementation commit (`e85c173`) to `shubh2294`; the commit was pushed by `humo8dy`, which maintains the repository and published the release. Both accounts appear in the public project history.
+- **Implementation and release:** `humo8dy` maintains the repository and published v1.0.2. The original implementation commit's noreply email used the wrong numeric GitHub account ID; the default-branch history now maps to the repository owner.
 
 ### Fixed / Release
 
