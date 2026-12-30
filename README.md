@@ -2,7 +2,7 @@
 
 **Version 1.0.2** · Published 2026-12-29 · C++17 · MIT · Offline SCCP / Global Title inspection
 
-[![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/humo8dy)
+<a href="https://ko-fi.com/humo8dy" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 
 <p align="center">
   <a href="docs/SHOWCASE.md"><img src="assets/banner.svg" alt="SCCP Global Title Inspector" width="100%"></a>
@@ -99,4 +99,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). **Only synthetic fixtures and test data 
 
 ## Support
 
-If `sccp-gt-inspector` helps with your MTP3/SCCP inspection workflow, consider supporting development on [Ko-fi](https://ko-fi.com/humo8dy).
+If `sccp-gt-inspector` helps with your MTP3/SCCP inspection workflow, consider supporting development on <a href="https://ko-fi.com/humo8dy" target="_blank" rel="noopener noreferrer">Ko-fi</a>.
