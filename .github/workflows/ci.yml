@@ -67,6 +67,11 @@ jobs:
           while IFS= read -r path; do
             [[ -z "$path" ]] && continue
             case "$path" in
+              .github/workflows/*)
+                # Workflow configuration must always exercise the full CI path.
+                code_changed=true
+                break
+                ;;
               *.md|docs/*|LICENSE|assets/*)
                 ;;
               *)
