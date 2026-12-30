@@ -90,7 +90,7 @@ Verify the downloaded archive against the manifest before extraction. The releas
 
 ## Contributors and acknowledgements
 
-GitHub attributes the v1.0.2 implementation commit [`e85c173`](https://github.com/humo8dy/sccp-gt-inspector/commit/e85c173125e437d51ac6e671de6dcca0d0857b64) to **`shubh2294`**. The commit was pushed by **`humo8dy`**, which also maintains the repository and published the v1.0.2 release. The public history shows contributions from both accounts; this note records the commit and release activity without assigning unverified task-specific roles.
+The v1.0.2 implementation, repository maintenance, and release publication are attributed to **`humo8dy`**. The original commit metadata used an incorrect numeric GitHub noreply ID; the default-branch history has been corrected to use the repository owner's verified account email.
 
 ## Contributing
 
