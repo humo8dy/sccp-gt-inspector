@@ -83,7 +83,7 @@ if(WIN32 AND SCCP_BUILD_WIN32_GUI)
     src/win32/sccp-gt-win32.manifest)
   target_include_directories(sccp-gt-win32 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/win32)
   target_compile_definitions(sccp-gt-win32 PRIVATE UNICODE _UNICODE)
-  target_link_libraries(sccp-gt-win32 PRIVATE sccp_core comctl32 comdlg32 gdi32 user32 kernel32)
+  target_link_libraries(sccp-gt-win32 PRIVATE sccp_core comctl32 comdlg32 gdi32 user32 kernel32 shell32)
   sccp_enable_warnings(sccp-gt-win32)
 
   if(MINGW)
