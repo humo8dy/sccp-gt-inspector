@@ -22,7 +22,7 @@ jobs:
     outputs:
       code_changed: ${{ steps.changes.outputs.code_changed }}
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
       CXX: ccache g++
@@ -93,7 +93,7 @@ jobs:
 
       - name: Prepare apt package cache
         if: steps.changes.outputs.code_changed == 'true'
-        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ github.workspace }}/.cache/ccache"
 
       - name: Restore apt package cache
         if: steps.changes.outputs.code_changed == 'true'
@@ -109,7 +109,7 @@ jobs:
         id: ccache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/ccache
+          path: ${{ github.workspace }}/.cache/ccache
           key: ccache-linux-gcc-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
           restore-keys: |
             ccache-linux-gcc-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 500M
     steps:
@@ -177,7 +177,7 @@ jobs:
           fetch-depth: 1
 
       - name: Prepare apt package cache
-        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ github.workspace }}/.cache/ccache"
 
       - name: Restore MinGW apt package cache
         uses: actions/cache@v4
@@ -191,7 +191,7 @@ jobs:
         id: ccache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/ccache
+          path: ${{ github.workspace }}/.cache/ccache
           key: ccache-mingw-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
           restore-keys: |
             ccache-mingw-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
