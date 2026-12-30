@@ -9,21 +9,55 @@ permissions:
   contents: read
 
 concurrency:
-  group: parser-fuzz-scheduled
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   scheduled-fuzz:
     name: Extended synthetic parser fuzz campaign
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare apt package cache
+        run: mkdir -p "$HOME/.cache/apt/archives/partial" "${{ runner.temp }}/ccache"
+
+      - name: Restore fuzz apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: apt-${{ runner.os }}-fuzz-v1
+          restore-keys: |
+            apt-${{ runner.os }}-
+
+      - name: Restore Clang fuzz compiler cache
+        id: ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-clang-fuzz-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-${{ github.ref }}
+          restore-keys: |
+            ccache-clang-fuzz-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'Makefile', 'cmake/**') }}-
+
+      - name: Install ccache
+        run: |
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" update
+          sudo apt-get -o Dir::Cache::archives="$HOME/.cache/apt/archives" install --yes --no-install-recommends ccache
+          ccache --zero-stats
+          echo "Restored ccache archive: ${{ steps.ccache.outputs.cache-hit }}"
 
       - name: Build Clang libFuzzer target
         run: |
           cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DSCCP_BUILD_CLI=OFF -DSCCP_BUILD_TESTS=OFF -DSCCP_BUILD_FUZZER=ON
           cmake --build build-fuzz --target parser_fuzz --parallel
           mkdir -p build-fuzz/corpus
@@ -46,3 +80,7 @@ jobs:
             fuzz-campaign.log
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Report Clang fuzz compiler-cache statistics
+        if: always()
+        run: ccache --show-stats
