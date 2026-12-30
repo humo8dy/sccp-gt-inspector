@@ -53,14 +53,14 @@ jobs:
               echo "code_changed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            git diff --name-only "${PR_BASE_SHA}...${GITHUB_SHA}" > "$changed_files"
+            git diff --name-only --no-renames "${PR_BASE_SHA}...${GITHUB_SHA}" > "$changed_files"
           elif [[ -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]] ||
                ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
             echo "No usable before-commit; running the full CI suite."
             echo "code_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           else
-            git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" > "$changed_files"
+            git diff --name-only --no-renames "$BEFORE_SHA" "$GITHUB_SHA" > "$changed_files"
           fi
 
           code_changed=false
