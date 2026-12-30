@@ -14,6 +14,8 @@
 #include "gt_model.hpp"
 #include "win32_text.hpp"
 
+#include <shellapi.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -25,6 +27,7 @@
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "kernel32.lib")
+#pragma comment(lib, "shell32.lib")
 #endif
 
 namespace {
@@ -64,7 +67,8 @@ enum ControlId : int {
     ID_REPORT,
     ID_COPY_REPORT,
     ID_SAVE_MD,
-    ID_STATUS
+    ID_STATUS,
+    ID_SUPPORT_KOFI
 };
 
 // Everything the window needs between messages. It lives on wWinMain's stack and is
@@ -98,6 +102,7 @@ struct AppState {
     HWND copy_report = nullptr;
     HWND save_md = nullptr;
     HWND status = nullptr;
+    HWND support_link = nullptr;
 
     std::vector<HWND> children;          // every control created, so fonts can be applied to all
     std::string prefix_text;             // UTF-8 CSV, empty when no table is loaded
@@ -236,6 +241,9 @@ void build_controls(AppState& st) {
         st, L"STATIC",
         L"Choose bytes or exact nibbles; Strict rejects odd nibble offsets. Use synthetic or sanitized data only.",
         SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, 0, ID_STATUS);
+    st.support_link = add_child(
+        st, WC_LINK, L"<a href=\"https://ko-fi.com/humo8dy\">Support on Ko-fi</a>", LWS_TRANSPARENT | WS_TABSTOP, 0,
+        ID_SUPPORT_KOFI);
 
     if (st.hex_edit != nullptr) {
         SendMessageW(st.hex_edit, EM_SETLIMITTEXT, kEditLimitChars, 0);
@@ -372,7 +380,11 @@ void layout(AppState& st) {
                    TRUE);
     }
 
-    if (st.status != nullptr) MoveWindow(st.status, m, status_y, content_w, row, TRUE);
+    const int support_w = px(136, dpi);
+    const int support_x = width - m - support_w;
+    const int status_w = std::max(0, support_x - gap - m);
+    if (st.status != nullptr) MoveWindow(st.status, m, status_y, status_w, row, TRUE);
+    if (st.support_link != nullptr) MoveWindow(st.support_link, support_x, status_y, support_w, row, TRUE);
 }
 
 // ---------------------------------------------------------------------------
@@ -653,6 +665,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
             layout(*st);
             return 0;
         }
+        case WM_NOTIFY: {
+            const auto* header = reinterpret_cast<const NMHDR*>(lparam);
+            if (header != nullptr && header->idFrom == ID_SUPPORT_KOFI && header->code == NM_CLICK) {
+                ShellExecuteW(hwnd, L"open", L"https://ko-fi.com/humo8dy", nullptr, nullptr, SW_SHOWNORMAL);
+                return 0;
+            }
+            break;
+        }
         case WM_COMMAND: {
             const int id = static_cast<int>(LOWORD(wparam));
             const int code = static_cast<int>(HIWORD(wparam));
@@ -696,7 +716,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE /*previous*/, LPWSTR /*command_line*/, int show_command) {
     INITCOMMONCONTROLSEX controls{};
     controls.dwSize = sizeof(controls);
-    controls.dwICC = ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES;
+    controls.dwICC = ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES | ICC_LINK_CLASS;
     InitCommonControlsEx(&controls);
 
     WNDCLASSEXW window_class{};
